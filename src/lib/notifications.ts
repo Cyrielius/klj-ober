@@ -93,7 +93,7 @@ export async function showNotification(title: string, body: string, tag?: string
   try { new Notification(title, options); } catch { /* ignore */ }
 }
 
-function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
+function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
   const raw = atob((base64 + padding).replace(/-/g, '+').replace(/_/g, '/'));
   const out = new Uint8Array(new ArrayBuffer(raw.length));

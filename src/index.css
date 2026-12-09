@@ -5,11 +5,11 @@
 
 :root {
   color-scheme: light;
-  --paper-rgb: 233 236 230;
-  --ink-rgb: 0 0 0;
-  --surface-rgb: 255 255 255;
-  --wash-rgb: 211 216 207;
-  --mute-rgb: 74 82 75;
+  --paper-rgb: 241 239 232;
+  --ink-rgb: 35 37 31;
+  --surface-rgb: 251 250 245;
+  --wash-rgb: 228 226 217;
+  --mute-rgb: 90 96 88;
   --seeker-rgb: 228 0 124;
   --hider-rgb: 10 61 255;
   --flag-rgb: 255 107 0;
@@ -121,8 +121,8 @@ button:disabled { cursor: not-allowed; }
 .text-danger-dark { color: var(--danger-dark) !important; }
 .text-violet-dark { color: var(--violet-dark) !important; }
 
-/* Tailwind's literal white utility doubles as a surface only for backgrounds in dark mode. */
-:root[data-theme='dark'] .bg-white {
+/* Tailwind's literal white utility doubles as the theme surface in both themes. */
+.bg-white {
   background-color: var(--surface) !important;
   color: var(--ink);
 }

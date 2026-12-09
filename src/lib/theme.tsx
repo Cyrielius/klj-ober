@@ -15,7 +15,7 @@ function applyThemeToDocument(value: ThemeName) {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = value;
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  themeColor?.setAttribute('content', value === 'dark' ? '#111318' : '#E9ECE6');
+  themeColor?.setAttribute('content', value === 'dark' ? '#111318' : '#F1EFE8');
 }
 
 function readInitialTheme(): ThemeName {
