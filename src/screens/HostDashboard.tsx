@@ -401,10 +401,10 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
             <button onClick={onLeave} className="btn-ghost p-1.5"><LogOut size={16} /></button>
           </div>
         </div>
-        <nav className="max-w-6xl mx-auto px-3 flex gap-1 overflow-x-auto">
+        <nav className="host-tabs max-w-6xl mx-auto px-3 flex overflow-x-auto">
           {tabs.map((t) => (
             <button key={t.id} onClick={() => setTab(t.id)}
-              className={`px-3 py-2 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${tab === t.id ? 'border-emerald-400 text-seeker-dark' : 'border-transparent text-ink hover:text-ink'}`}>
+              className={`px-3 py-2 text-xs font-semibold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${tab === t.id ? 'border-seeker text-seeker-dark' : 'border-transparent text-mute hover:text-ink'}`}>
               <t.icon size={14} /> {t.label}
             </button>
           ))}

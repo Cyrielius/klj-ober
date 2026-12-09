@@ -5,20 +5,20 @@
 
 :root {
   color-scheme: light;
-  --paper-rgb: 241 239 232;
-  --ink-rgb: 35 37 31;
-  --surface-rgb: 251 250 245;
-  --wash-rgb: 228 226 217;
-  --mute-rgb: 90 96 88;
-  --seeker-rgb: 228 0 124;
-  --hider-rgb: 10 61 255;
-  --flag-rgb: 255 107 0;
-  --signal-rgb: 255 214 0;
-  --seeker-dark-rgb: 166 0 91;
-  --hider-dark-rgb: 9 47 168;
-  --flag-dark-rgb: 130 64 0;
-  --danger-dark-rgb: 159 29 32;
-  --violet-dark-rgb: 84 43 131;
+  --paper-rgb: 239 237 230;
+  --ink-rgb: 44 46 41;
+  --surface-rgb: 250 248 242;
+  --wash-rgb: 228 225 215;
+  --mute-rgb: 93 99 90;
+  --seeker-rgb: 87 122 98;
+  --hider-rgb: 89 119 148;
+  --flag-rgb: 181 132 53;
+  --signal-rgb: 216 180 90;
+  --seeker-dark-rgb: 47 107 79;
+  --hider-dark-rgb: 53 86 122;
+  --flag-dark-rgb: 122 77 22;
+  --danger-dark-rgb: 143 58 52;
+  --violet-dark-rgb: 94 74 122;
 
   --paper: rgb(var(--paper-rgb));
   --ink: rgb(var(--ink-rgb));
@@ -38,16 +38,16 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper-rgb: 17 19 24;
-  --ink-rgb: 242 244 239;
-  --surface-rgb: 29 33 41;
-  --wash-rgb: 56 63 73;
-  --mute-rgb: 184 191 181;
-  --seeker-dark-rgb: 255 113 178;
-  --hider-dark-rgb: 131 164 255;
-  --flag-dark-rgb: 255 181 126;
-  --danger-dark-rgb: 255 127 127;
-  --violet-dark-rgb: 205 168 245;
+  --paper-rgb: 28 30 32;
+  --ink-rgb: 232 230 223;
+  --surface-rgb: 37 40 43;
+  --wash-rgb: 54 58 62;
+  --mute-rgb: 180 185 178;
+  --seeker-dark-rgb: 143 199 167;
+  --hider-dark-rgb: 159 189 220;
+  --flag-dark-rgb: 224 184 119;
+  --danger-dark-rgb: 232 161 155;
+  --violet-dark-rgb: 195 176 222;
 }
 
 html, body, #root { min-height: 100%; }
@@ -70,21 +70,21 @@ button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--seeker-dark); outline-offset: 2px; }
 
 @layer components {
-  .card { background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 0; box-shadow: none; }
-  .card-hover { background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 0; transition: background-color .12s, color .12s; }
-  .card-hover:hover { background: var(--wash); border-color: var(--ink); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border: 2px solid var(--ink); border-radius: 0; font-weight: 700; transition: background-color .12s, color .12s, border-color .12s; }
+  .card { background: var(--surface); color: var(--ink); border: 1.5px solid var(--wash); border-radius: 0; box-shadow: none; }
+  .card-hover { background: var(--surface); color: var(--ink); border: 1.5px solid var(--wash); border-radius: 0; transition: background-color .12s, color .12s, border-color .12s; }
+  .card-hover:hover { background: var(--wash); border-color: var(--mute); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border: 1.5px solid var(--ink); border-radius: 0; font-weight: 700; transition: background-color .12s, color .12s, border-color .12s; }
   .btn-primary { background: var(--ink); color: var(--paper); }
   .btn-primary:hover { filter: brightness(.92); }
-  .btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--ink); }
+  .btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--wash); }
   .btn-ghost:hover { background: var(--wash); }
-  .btn-danger { background: var(--signal); color: #000; }
-  .btn-warn { background: var(--flag); color: #000; }
-  .btn-sky { background: var(--hider); color: #fff; }
-  .input { width: 100%; background: var(--surface); border: 2px solid var(--ink); border-radius: 0; padding: .75rem 1rem; color: var(--ink); outline: none; font-size: 16px; }
+  .btn-danger { background: var(--signal); color: #20241f; }
+  .btn-warn { background: var(--flag); color: #fffaf3; }
+  .btn-sky { background: var(--hider); color: #fffaf3; }
+  .input { width: 100%; background: var(--surface); border: 1.5px solid var(--wash); border-radius: 0; padding: .75rem 1rem; color: var(--ink); outline: none; font-size: 16px; }
   .input::placeholder { color: var(--mute); opacity: 1; }
-  .input:focus { border-color: var(--seeker-dark); box-shadow: none; }
-  .badge { display: inline-flex; align-items: center; gap: .25rem; border: 2px solid var(--ink); border-radius: 0; padding: .125rem .5rem; font-size: .75rem; font-weight: 700; color: var(--ink); }
+  .input:focus { border-color: var(--seeker-dark); box-shadow: 0 0 0 3px rgb(var(--seeker-dark-rgb) / .16); }
+  .badge { display: inline-flex; align-items: center; gap: .25rem; border: 1.5px solid var(--wash); border-radius: 0; padding: .125rem .5rem; font-size: .75rem; font-weight: 700; color: var(--ink); }
   .label { color: var(--mute); font-size: .9rem; font-weight: 700; }
   .section-title { color: var(--mute); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 800; }
 }
@@ -94,26 +94,16 @@ button:disabled { cursor: not-allowed; }
 .theme-toggle-compact { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .theme-picker button[aria-pressed='true'] { cursor: default; }
 
-/* High-contrast mapping for state/button colors. Keep foregrounds independent from the current theme. */
-.bg-emerald-600, .bg-emerald-500, .hover\:bg-emerald-500:hover {
-  background-color: var(--seeker) !important;
-  color: #000 !important;
-}
-.bg-amber-600, .bg-amber-500, .hover\:bg-amber-500:hover {
-  background-color: var(--signal) !important;
-  color: #000 !important;
-}
-.bg-sky-600, .bg-sky-500, .hover\:bg-sky-500:hover {
-  background-color: var(--hider) !important;
-  color: #fff !important;
-}
-.bg-red-600, .bg-red-500, .hover\:bg-red-500:hover {
-  background-color: var(--flag) !important;
-  color: #000 !important;
-}
+/* Statuskleuren: het palet komt uit tailwind.config.js; tekst blijft leesbaar. */
+.bg-emerald-400, .bg-emerald-500, .bg-emerald-600,
+.bg-sky-400, .bg-sky-500, .bg-sky-600,
+.bg-violet-400, .bg-violet-500, .bg-violet-600 { color: #f7f4ec !important; }
+.bg-amber-400, .bg-amber-500, .bg-amber-600,
+.bg-red-400, .bg-red-500, .bg-red-600,
+.bg-yellow-400, .bg-yellow-500, .bg-yellow-600 { color: #20241f !important; }
 .bg-ink { color: var(--paper) !important; }
-.bg-hider { color: #fff !important; }
-.bg-seeker, .bg-flag, .bg-signal { color: #000 !important; }
+.bg-hider { color: #fffaf3 !important; }
+.bg-seeker, .bg-flag, .bg-signal { color: #20241f !important; }
 .bg-paper, .bg-wash, .bg-white { color: var(--ink); }
 .text-seeker-dark { color: var(--seeker-dark) !important; }
 .text-hider-dark { color: var(--hider-dark) !important; }
@@ -130,12 +120,18 @@ button:disabled { cursor: not-allowed; }
 /* Make legacy neutral dividers follow the active theme. */
 .border-wash { border-color: var(--wash) !important; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: var(--ink); border-radius: 0; }
+::-webkit-scrollbar-thumb { background: var(--mute); border-radius: 0; }
 ::-webkit-scrollbar-track { background: var(--paper); }
 @keyframes pop { 0% { transform: scale(.98); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 .animate-pop { animation: pop .14s ease-out; }
 @keyframes slideup { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 .animate-slideup { animation: slideup .2s ease-out; }
-@keyframes flash { 0% { background-color: rgba(228,0,124,.15); } 100% { background-color: transparent; } }
+@keyframes flash { 0% { background-color: rgb(var(--seeker-rgb) / .18); } 100% { background-color: transparent; } }
 .animate-flash { animation: flash 1s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Tabbalk: duidelijke scheiding tussen de werkposten. */
+.host-tabs > button + button { border-left: 1px solid var(--wash); }
+
+/* Kaart- en knoptekst blijft leesbaar in beide thema's. */
+.text-ink, .text-seeker-dark, .text-hider-dark, .text-flag-dark, .text-danger-dark, .text-violet-dark { text-shadow: none; }
