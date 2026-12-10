@@ -50,6 +50,9 @@
   --violet-dark-rgb: 195 176 222;
 }
 
+:root[data-theme='dark'] .card,
+:root[data-theme='dark'] .card-hover { border-color: rgb(var(--mute-rgb) / .38); }
+
 html, body, #root { min-height: 100%; }
 body {
   margin: 0;

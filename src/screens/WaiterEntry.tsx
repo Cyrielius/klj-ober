@@ -57,7 +57,7 @@ export function WaiterEntry({ onBack, onJoin, savedName }: Props) {
         <button onClick={connect} className="btn-primary py-3 text-sm" disabled={busy}>
           {busy ? <Loader2 className="animate-spin" size={16} /> : <><Wifi size={16} /> Verbinden</>}
         </button>
-        <p className="text-ink text-xs">Geen account of wachtwoord nodig. Je naam wordt onthouden op dit toestel.</p>
+        <p className="text-mute text-xs">Geen account of wachtwoord nodig. Je naam wordt onthouden op dit toestel.</p>
       </div>
     </div>
   );
