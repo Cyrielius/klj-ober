@@ -62,7 +62,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const toggleExpanded = (id: string) => setExpandedIds((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
-  const joinUrl = `${location.origin}/?code=${currentSession.code}`;
+  const joinUrl = `${location.origin}${import.meta.env.BASE_URL ?? '/'}?code=${currentSession.code}`;
 
   const timers: TimerThresholds = {
     yellow: currentSession.timer_yellow ?? 5,
