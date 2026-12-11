@@ -5,16 +5,39 @@ import { uid, vakjesFor, splitItems, expandBoxItems } from './utils';
 
 // ---- Sessions ----
 
+type SessionResult = { ok?: boolean; error?: string; session?: Session };
+
 export async function createSession(eventName: string): Promise<Session> {
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const pin = String(Math.floor(1000 + Math.random() * 9000));
-  const { data, error } = await supabase
-    .from('klj_sessions')
-    .insert({ code, pin, event_name: eventName, vakje_value: 0.5, next_order_num: 1, sound_type: 'beep' })
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('klj_create_session', { p_event_name: eventName });
   if (error) throw error;
-  return data as Session;
+  const result = data as SessionResult | null;
+  if (!result?.ok || !result.session) throw new Error(result?.error || 'Kon sessie niet aanmaken.');
+  return result.session;
+}
+
+export async function joinSession(
+  code: string,
+  pin: string,
+  role: 'host' | 'waiter' | 'kitchen',
+  name: string,
+): Promise<{ session?: Session; error?: string }> {
+  const { data, error } = await supabase.rpc('klj_join_session', {
+    p_code: code,
+    p_pin: pin,
+    p_role: role,
+    p_name: name,
+  });
+  if (error) return { error: error.message };
+  const result = data as SessionResult | null;
+  if (!result?.ok || !result.session) return { error: result?.error || 'Verbinden mislukt.' };
+  return { session: result.session };
+}
+
+/** The PIN is stored outside the readable tables; only a host member can ask for it. */
+export async function getSessionPin(sessionId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('klj_get_session_pin', { p_session_id: sessionId });
+  if (error) throw error;
+  return (data as string | null) ?? null;
 }
 
 export async function getSessionByCode(code: string): Promise<Session | null> {

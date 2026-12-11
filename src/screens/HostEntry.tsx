@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Plus, RotateCw, Loader2 } from 'lucide-react';
-import { createSession, getSessionByCode } from '../lib/db';
+import { createSession, joinSession } from '../lib/db';
 import { unlockAudio } from '../lib/utils';
 import { ThemeToggle } from '../components/ThemeControls';
 import type { Session } from '../lib/types';
@@ -34,10 +34,9 @@ export function HostEntry({ onBack, onHostSession }: Props) {
     if (!code.trim() || !pin.trim()) return setErr('Vul sessiecode en PIN in.');
     setBusy(true); setErr('');
     try {
-      const s = await getSessionByCode(code.trim());
-      if (!s) return setErr('Sessie niet gevonden.');
-      if (s.pin !== pin.trim()) return setErr('Onjuiste PIN.');
-      onHostSession(s);
+      const result = await joinSession(code.trim(), pin.trim(), 'host', 'Host');
+      if (!result.session) return setErr(result.error || 'Sessie niet gevonden.');
+      onHostSession(result.session);
     } catch (e: any) { setErr(e.message || 'Fout bij ophalen sessie.'); }
     finally { setBusy(false); }
   }

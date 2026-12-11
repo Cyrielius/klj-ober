@@ -6,7 +6,6 @@ export type SoundType = 'beep' | 'chime' | 'ding' | 'alert' | 'custom';
 export interface Session {
   id: string;
   code: string;
-  pin: string;
   event_name: string;
   vakje_value: number;
   next_order_num: number;

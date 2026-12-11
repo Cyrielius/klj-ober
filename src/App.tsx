@@ -9,7 +9,7 @@ import { WaiterDashboard } from './screens/WaiterDashboard';
 import { KitchenEntry } from './screens/KitchenEntry';
 import type { Station } from './lib/types';
 import { KitchenScreen } from './screens/KitchenScreen';
-import { getSessionByCode, syncPendingOrders } from './lib/db';
+import { getSessionByCode, joinSession, syncPendingOrders } from './lib/db';
 import { unlockAudio, isAudioUnlocked } from './lib/utils';
 import type { Session } from './lib/types';
 
@@ -107,9 +107,10 @@ function App() {
       try {
         const rawHost = localStorage.getItem(LS_HOST);
         if (rawHost && !qrCode) {
-          const parsed = JSON.parse(rawHost) as { code: string; pin: string };
+          // Enkel dit toestel is lid van de sessie, dus dit lukt zonder PIN.
+          const parsed = JSON.parse(rawHost) as { code: string };
           const s = await getSessionByCode(parsed.code);
-          if (!cancelled && s && s.pin === parsed.pin) {
+          if (!cancelled && s) {
             setHost({ session: s });
             setRole('host');
             return;
@@ -121,7 +122,8 @@ function App() {
         if (rawWaiter) {
           const parsed = JSON.parse(rawWaiter) as { code: string; name: string };
           if (!qrCode || (parsed.code === qrCode && qrRole !== 'kitchen')) {
-            const s = await getSessionByCode(parsed.code);
+            let s = await getSessionByCode(parsed.code).catch(() => null);
+            if (!s) s = (await joinSession(parsed.code, '', 'waiter', parsed.name)).session ?? null;
             if (!cancelled && s) {
               setWaiter({ session: s, name: parsed.name });
               setRole('waiter');
@@ -143,7 +145,8 @@ function App() {
               workerSessionId = crypto.randomUUID();
               localStorage.setItem(LS_KITCHEN_SESSION, JSON.stringify({ code: parsed.code, name: parsed.name, workerSessionId, station: parsed.station ?? 'drink' }));
             }
-            const s = await getSessionByCode(parsed.code);
+            let s = await getSessionByCode(parsed.code).catch(() => null);
+            if (!s) s = (await joinSession(parsed.code, '', 'kitchen', parsed.name)).session ?? null;
             if (!cancelled && s) {
               setKitchen({ session: s, name: parsed.name, workerSessionId, station: parsed.station ?? 'drink' });
               setRole('kitchen');
@@ -157,7 +160,7 @@ function App() {
   }, []);
 
   const startHost = useCallback((s: Session) => {
-    localStorage.setItem(LS_HOST, JSON.stringify({ id: s.id, code: s.code, pin: s.pin }));
+    localStorage.setItem(LS_HOST, JSON.stringify({ id: s.id, code: s.code }));
     setHost({ session: s });
     setRole('host');
   }, []);

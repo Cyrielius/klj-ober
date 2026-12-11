@@ -4,7 +4,7 @@ import { LogOut, ListOrdered, UtensilsCrossed, BarChart3, Settings, Plus, QrCode
 import type { Session, Product, Order, OrderItem, Box, KitchenWorker } from '../lib/types';
 import { fmtEUR, waitMinutes, statusLabel, advanceLabel, nextStatus, prevStatus, playNotificationSound, groupOrders, groupBucket, mergeGroupRows, groupKey, fmtCountdown, worksIn, vakjesFor } from '../lib/utils';
 import { OrderGroupFrame } from '../components/OrderGroupFrame';
-import { fetchProducts, fetchOrders, updateOrderStatus, updateOrder, upsertProduct, deleteProduct, reorderProducts, updateSession, fetchPrintQueue, deletePrintJob, fetchOrderWithSiblings, fetchBoxes, createBox, deleteBox, fetchKitchenWorkers, addKitchenWorker, deleteKitchenWorker, setKitchenWorkerWorking } from '../lib/db';
+import { fetchProducts, fetchOrders, updateOrderStatus, updateOrder, upsertProduct, deleteProduct, reorderProducts, updateSession, fetchPrintQueue, deletePrintJob, fetchOrderWithSiblings, fetchBoxes, createBox, deleteBox, fetchKitchenWorkers, addKitchenWorker, deleteKitchenWorker, setKitchenWorkerWorking, getSessionPin } from '../lib/db';
 import { OrderCard, type TimerThresholds } from '../components/OrderCard';
 import { Stats, downloadBackup } from '../components/Stats';
 import { Modal } from '../components/Modal';
@@ -40,6 +40,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   const [kitchenWorkers, setKitchenWorkers] = useState<KitchenWorker[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [showPin, setShowPin] = useState(false);
+  const [hostPin, setHostPin] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   const { sound, toggleSound } = useAlertPrefs('host');
   // Welke bestellingen al gemeld zijn (null = eerste keer laden: dan niets melden)
@@ -63,6 +64,13 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   const toggleExpanded = (id: string) => setExpandedIds((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const joinUrl = `${location.origin}${import.meta.env.BASE_URL ?? '/'}?code=${currentSession.code}`;
+
+  // De PIN staat niet meer in de sessierij; enkel de host mag hem opvragen.
+  useEffect(() => {
+    let alive = true;
+    getSessionPin(currentSession.id).then((p) => { if (alive) setHostPin(p); }).catch(() => {});
+    return () => { alive = false; };
+  }, [currentSession.id]);
 
   const timers: TimerThresholds = {
     yellow: currentSession.timer_yellow ?? 5,
@@ -396,7 +404,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
             <StatusDot status={connStatus} />
             <ThemeToggle compact />
             <AlertControls screen="host" sessionId={currentSession.id} role="host" onMessage={(t) => push(t, 'info')} />
-            <button onClick={() => setShowPin((s) => !s)} className="btn-ghost px-2 py-1.5 text-xs font-mono" title="Host PIN">{showPin ? currentSession.pin : '••••'}</button>
+            <button onClick={() => setShowPin((s) => !s)} className="btn-ghost px-2 py-1.5 text-xs font-mono" title="Host PIN">{showPin ? (hostPin ?? '••••') : '••••'}</button>
             <button onClick={() => setShowQr(true)} className="btn-ghost p-1.5" title="QR-codes"><QrCode size={16} /></button>
             <button onClick={onLeave} className="btn-ghost p-1.5"><LogOut size={16} /></button>
           </div>

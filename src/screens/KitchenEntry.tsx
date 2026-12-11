@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Loader2, Flame } from 'lucide-react';
-import { getSessionByCode } from '../lib/db';
+import { joinSession } from '../lib/db';
 import { unlockAudio } from '../lib/utils';
 import { ThemeToggle } from '../components/ThemeControls';
 import type { Session, Station } from '../lib/types';
@@ -36,9 +36,9 @@ export function KitchenEntry({ onBack, onJoin }: Props) {
     if (!code.trim()) return setErr('Vul de sessiecode in.');
     setBusy(true); setErr('');
     try {
-      const s = await getSessionByCode(code.trim());
-      if (!s) return setErr('Sessie niet gevonden.');
-      onJoin(s, name.trim(), station);
+      const result = await joinSession(code.trim(), '', 'kitchen', name.trim());
+      if (!result.session) return setErr(result.error || 'Sessie niet gevonden.');
+      onJoin(result.session, name.trim(), station);
     } catch (e: any) { setErr(e.message || 'Fout bij verbinden.'); }
     finally { setBusy(false); }
   }

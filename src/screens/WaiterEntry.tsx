@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Loader2, Wifi } from 'lucide-react';
-import { getSessionByCode } from '../lib/db';
+import { joinSession } from '../lib/db';
 import { unlockAudio } from '../lib/utils';
 import { ThemeToggle } from '../components/ThemeControls';
 import type { Session } from '../lib/types';
@@ -29,9 +29,9 @@ export function WaiterEntry({ onBack, onJoin, savedName }: Props) {
     if (!code.trim()) return setErr('Vul de sessiecode in.');
     setBusy(true); setErr('');
     try {
-      const s = await getSessionByCode(code.trim());
-      if (!s) return setErr('Sessie niet gevonden.');
-      onJoin(s, name.trim());
+      const result = await joinSession(code.trim(), '', 'waiter', name.trim());
+      if (!result.session) return setErr(result.error || 'Sessie niet gevonden.');
+      onJoin(result.session, name.trim());
     } catch (e: any) { setErr(e.message || 'Fout bij verbinden.'); }
     finally { setBusy(false); }
   }
