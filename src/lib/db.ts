@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { Session, Product, TableConfig, Order, OrderItem, OrderStatus, SoundType, ProductAvailability, KitchenSession, KitchenWorker, Box, BoxItem } from './types';
-import { addPending, loadPending, removePending } from './offline';
+import { addPending, isNetworkError, loadPending, removePending } from './offline';
 import { uid, vakjesFor, splitItems, expandBoxItems } from './utils';
 
 // ---- Sessions ----
@@ -92,9 +92,11 @@ export async function deleteProduct(id: string): Promise<void> {
 }
 
 export async function reorderProducts(ids: string[]): Promise<void> {
-  await Promise.all(ids.map((id, i) =>
+  const results = await Promise.all(ids.map((id, i) =>
     supabase.from('klj_products').update({ sort_order: i }).eq('id', id),
   ));
+  const failed = results.find((result) => result.error);
+  if (failed?.error) throw failed.error;
 }
 
 // ---- Tables (legacy, kept for backward compat) ----
@@ -154,10 +156,13 @@ async function insertOrderRows(args: {
   note?: string | null;
   vakjeValue?: number | null;
   fallbackVakjes?: number;
+  clientOrderId: string;
+  completeOnSync?: boolean;
 }): Promise<Order[]> {
   // Boxen worden losse producten voor de keuken (met de korting verwerkt in de prijs)
   const parts = splitItems(expandBoxItems(args.items, args.vakjeValue));
   const groupId = crypto.randomUUID();
+  const completedAt = args.completeOnSync ? new Date().toISOString() : null;
   const rows = parts.map((p, idx) => ({
     session_id: args.sessionId,
     num: args.num,
@@ -169,12 +174,29 @@ async function insertOrderRows(args: {
       ? Math.round(p.items.reduce((s, i) => s + vakjesFor(i.price, args.vakjeValue as number, i.vakjes_override) * i.qty, 0))
       : (idx === 0 ? args.fallbackVakjes ?? 0 : 0),
     note: args.note || null,
-    status: 'pending',
+    status: args.completeOnSync ? 'completed' : 'pending',
+    completed_at: completedAt,
+    picked_up_at: completedAt,
     station: p.station,
     group_id: groupId,
+    client_order_id: args.clientOrderId,
   }));
   const { data, error } = await supabase.from('klj_orders').insert(rows).select();
-  if (error) throw error;
+  if (error) {
+    // The server may have committed the insert even if its response was lost.
+    // The unique client id lets a retry return the committed rows, not duplicate them.
+    if (error.code === '23505') {
+      const { data: existing, error: lookupError } = await supabase
+        .from('klj_orders')
+        .select('*')
+        .eq('session_id', args.sessionId)
+        .eq('client_order_id', args.clientOrderId)
+        .order('station', { ascending: true });
+      if (lookupError) throw lookupError;
+      if (existing?.length) return existing as Order[];
+    }
+    throw error;
+  }
   const inserted = (data || []) as Order[];
   await supabase.from('klj_order_events').insert(inserted.map((o) => ({
     order_id: o.id,
@@ -193,55 +215,86 @@ export async function createOrder(
   items: OrderItem[],
   vakjeValue: number,
   note?: string,
+  clientOrderId = uid(),
+  completeOnSync = false,
 ): Promise<Order> {
   const total = items.reduce((s, i) => s + i.price * i.qty, 0);
   const vakjes = items.reduce((s, i) => s + vakjesFor(i.price, vakjeValue, i.vakjes_override) * i.qty, 0);
+  const pendingOrder = {
+    local_id: clientOrderId,
+    session_id: sessionId,
+    table_name: tableName,
+    waiter,
+    items,
+    total,
+    vakjes,
+    vakje_value: vakjeValue,
+    complete_on_sync: completeOnSync,
+    note: note || null,
+    created_at: new Date().toISOString(),
+  };
+  const localOrder = (): Order => ({
+    id: `local-${clientOrderId}`,
+    session_id: sessionId,
+    num: 0,
+    table_name: tableName,
+    waiter,
+    items,
+    total,
+    vakjes,
+    note: note || null,
+    status: completeOnSync ? 'completed' : 'pending',
+    ...(completeOnSync ? { completed_at: pendingOrder.created_at, picked_up_at: pendingOrder.created_at } : {}),
+    created_at: pendingOrder.created_at,
+    updated_at: pendingOrder.created_at,
+  } as Order);
 
   // Offline path: queue locally, sync later (splitsen gebeurt bij het synchroniseren).
   if (!navigator.onLine) {
-    addPending({
-      local_id: uid(),
-      session_id: sessionId,
-      table_name: tableName,
-      waiter,
-      items,
-      total,
-      vakjes,
-      vakje_value: vakjeValue,
-      note: note || null,
-      created_at: new Date().toISOString(),
-    });
-    return {
-      id: 'local-' + uid(),
-      session_id: sessionId,
-      num: 0,
-      table_name: tableName,
-      waiter,
-      items,
-      total,
-      vakjes,
-      note: note || null,
-      status: 'pending',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    } as Order;
+    addPending(pendingOrder);
+    return localOrder();
   }
 
-  // Evenement al afgesloten? Dan geen nieuwe bestellingen meer.
-  const { data: sess } = await supabase.from('klj_sessions').select('closed_at').eq('id', sessionId).maybeSingle();
-  if (sess?.closed_at) throw new Error('Het evenement is afgesloten. Vraag de host om het te heropenen.');
+  try {
+    // If a previous request timed out after commit, return that order on retry.
+    const { data: existing, error: existingError } = await supabase
+      .from('klj_orders')
+      .select('*')
+      .eq('session_id', sessionId)
+      .eq('client_order_id', clientOrderId)
+      .order('station', { ascending: true });
+    if (existingError) throw existingError;
+    if (existing?.length) return (existing as Order[])[0];
 
-  // Claim the next order number atomically via RPC.
-  const { data: num, error: numErr } = await supabase.rpc('klj_claim_order_num', { p_session_id: sessionId });
-  if (numErr) throw numErr;
+    // Evenement al afgesloten? Dan geen nieuwe bestellingen meer.
+    const { data: sess, error: sessionError } = await supabase
+      .from('klj_sessions')
+      .select('closed_at')
+      .eq('id', sessionId)
+      .maybeSingle();
+    if (sessionError) throw sessionError;
+    if (sess?.closed_at) throw new Error('Het evenement is afgesloten. Vraag de host om het te heropenen.');
 
-  const rows = await insertOrderRows({ sessionId, num, tableName, waiter, items, note, vakjeValue });
-  return rows[0];
+    // Claim the next order number atomically via RPC.
+    const { data: num, error: numErr } = await supabase.rpc('klj_claim_order_num', { p_session_id: sessionId });
+    if (numErr) throw numErr;
+
+    const rows = await insertOrderRows({ sessionId, num, tableName, waiter, items, note, vakjeValue, clientOrderId });
+    return rows[0];
+  } catch (error) {
+    if (!isNetworkError(error)) throw error;
+    // A request can fail after reaching Supabase. Reusing the same client id means
+    // reconnect sync will either find the committed order or create it once.
+    addPending(pendingOrder);
+    return localOrder();
+  }
 }
 
 /** Zet alle delen (drank + eten) van één bestelling tegelijk op een status. */
 export async function updateGroupStatus(groupId: string, status: OrderStatus, sessionId: string): Promise<void> {
-  const { data } = await supabase.from('klj_orders').select('id').eq('group_id', groupId);
+  const { data, error } = await supabase.from('klj_orders').select('id').eq('group_id', groupId);
+  if (error) throw error;
+  if (!data?.length) throw new Error('De bestelling bestaat niet meer of kan niet worden bijgewerkt.');
   await Promise.all((data || []).map((r: { id: string }) => updateOrderStatus(r.id, status, undefined, sessionId)));
 }
 
@@ -326,7 +379,20 @@ export function syncPendingOrders(): Promise<number> {
     let synced = 0;
     for (const p of pending) {
       try {
-        const { data: sess } = await supabase.from('klj_sessions').select('closed_at').eq('id', p.session_id).maybeSingle();
+        const { data: existing, error: existingError } = await supabase
+          .from('klj_orders')
+          .select('id')
+          .eq('session_id', p.session_id)
+          .eq('client_order_id', p.local_id);
+        if (existingError) throw existingError;
+        if (existing?.length) {
+          removePending(p.local_id);
+          synced++;
+          continue;
+        }
+
+        const { data: sess, error: sessionError } = await supabase.from('klj_sessions').select('closed_at').eq('id', p.session_id).maybeSingle();
+        if (sessionError) throw sessionError;
         if (sess?.closed_at) continue; // afgesloten evenement: niet meer versturen, de host kan heropenen
         const { data: num, error: numErr } = await supabase.rpc('klj_claim_order_num', { p_session_id: p.session_id });
         if (numErr) throw numErr;
@@ -339,6 +405,8 @@ export function syncPendingOrders(): Promise<number> {
           note: p.note,
           vakjeValue: p.vakje_value ?? null,
           fallbackVakjes: p.vakjes,
+          clientOrderId: p.local_id,
+          completeOnSync: p.complete_on_sync === true,
         });
         removePending(p.local_id);
         synced++;

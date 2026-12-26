@@ -1,14 +1,14 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, Plus, Minus, Send, Loader2, Search, Wine } from 'lucide-react';
 import type { Product, OrderItem } from '../lib/types';
-import { fmtEUR, vakjesFor, itemFromProduct } from '../lib/utils';
+import { fmtEUR, vakjesFor, itemFromProduct, uid } from '../lib/utils';
 
 interface Props {
   products: Product[];
   vakjeValue: number;
   workerName: string;
   onClose: () => void;
-  onSubmit: (items: OrderItem[], note?: string) => Promise<void>;
+  onSubmit: (items: OrderItem[], note?: string, clientOrderId?: string) => Promise<void>;
 }
 
 export function BarOrderModal({ products, vakjeValue, workerName, onClose, onSubmit }: Props) {
@@ -18,6 +18,7 @@ export function BarOrderModal({ products, vakjeValue, workerName, onClose, onSub
   const [err, setErr] = useState('');
   const [query, setQuery] = useState('');
   const [justSent, setJustSent] = useState(false);
+  const submitAttemptRef = useRef<{ fingerprint: string; id: string } | null>(null);
 
   const visible = products.filter((p) => (p.availability || (p.available ? 'available' : 'unavailable')) !== 'hidden' && (p.station ?? 'drink') === 'drink');
   const filtered = query.trim()
@@ -58,8 +59,16 @@ export function BarOrderModal({ products, vakjeValue, workerName, onClose, onSub
   async function submit() {
     if (cartLines.length === 0) return setErr('Voeg minstens één product toe.');
     setBusy(true); setErr('');
+    const submittedItems = cartLines.map((item) => ({ ...item }));
+    const submittedNote = note.trim();
+    const fingerprint = JSON.stringify({ items: submittedItems, note: submittedNote });
+    const attempt = submitAttemptRef.current?.fingerprint === fingerprint
+      ? submitAttemptRef.current
+      : { fingerprint, id: uid() };
+    submitAttemptRef.current = attempt;
     try {
-      await onSubmit(cartLines, note.trim() || undefined);
+      await onSubmit(submittedItems, submittedNote || undefined, attempt.id);
+      if (submitAttemptRef.current?.id === attempt.id) submitAttemptRef.current = null;
       setJustSent(true);
     } catch (e: any) { setErr(e.message || 'Verzenden mislukt.'); }
     finally { setBusy(false); }

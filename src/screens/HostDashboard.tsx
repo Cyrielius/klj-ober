@@ -199,30 +199,50 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   async function handleAdvance(o: Order) {
     const next = nextStatus(o.status);
     if (next === null) return;
-    await updateOrderStatus(o.id, next, undefined, currentSession.id);
-    push(`#${o.num} → ${statusLabel(next)}`, 'success');
+    try {
+      await updateOrderStatus(o.id, next, undefined, currentSession.id);
+      push(`#${o.num} → ${statusLabel(next)}`, 'success');
+    } catch (error) {
+      push(`Status van bestelling #${o.num} niet opgeslagen: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleRevert(o: Order) {
     const prev = prevStatus(o.status);
     if (prev === null) return;
-    await updateOrderStatus(o.id, prev, undefined, currentSession.id);
-    push(`#${o.num} → ${statusLabel(prev)} (teruggezet)`, 'info');
+    try {
+      await updateOrderStatus(o.id, prev, undefined, currentSession.id);
+      push(`#${o.num} → ${statusLabel(prev)} (teruggezet)`, 'info');
+    } catch (error) {
+      push(`Terugzetten van bestelling #${o.num} mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleCancel(o: Order, reason: string) {
-    await updateOrderStatus(o.id, 'cancelled', reason, currentSession.id);
-    setCancelOrder(null);
-    push(`#${o.num} geannuleerd`, 'info');
+    try {
+      await updateOrderStatus(o.id, 'cancelled', reason, currentSession.id);
+      setCancelOrder(null);
+      push(`#${o.num} geannuleerd`, 'info');
+    } catch (error) {
+      push(`Annuleren van bestelling #${o.num} mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleEditSave(items: OrderItem[], note?: string) {
     if (!editOrder) return;
     const total = items.reduce((s, i) => s + i.price * i.qty, 0);
     const vakjes = items.reduce((s, i) => s + vakjesFor(i.price, currentSession.vakje_value, i.vakjes_override) * i.qty, 0);
-    await updateOrder(editOrder.id, { items, total, vakjes, note: note || null });
-    setEditOrder(null);
-    push('Bestelling aangepast', 'success');
+    try {
+      await updateOrder(editOrder.id, { items, total, vakjes, note: note || null });
+      setEditOrder(null);
+      push('Bestelling aangepast', 'success');
+    } catch (error) {
+      push(`Bestelling aanpassen mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleProductSave(p: Partial<Product> & { session_id: string }) {

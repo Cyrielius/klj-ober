@@ -10,6 +10,8 @@ import { KitchenEntry } from './screens/KitchenEntry';
 import type { Station } from './lib/types';
 import { KitchenScreen } from './screens/KitchenScreen';
 import { getSessionByCode, joinSession, syncPendingOrders } from './lib/db';
+import { loadPending } from './lib/offline';
+import { supabase } from './lib/supabase';
 import { unlockAudio, isAudioUnlocked } from './lib/utils';
 import type { Session } from './lib/types';
 
@@ -72,17 +74,30 @@ function App() {
 
   // Connectivity tracking + offline sync
   useEffect(() => {
-    const runSync = () => {
-      if (!navigator.onLine) return;
-      syncPendingOrders().then((n) => {
-        setConn('online');
-        if (n > 0) window.dispatchEvent(new Event('klj-orders-synced'));
-      }).catch(() => setConn('online'));
+    let checking = false;
+    const runSync = async () => {
+      if (!navigator.onLine) { setConn('offline'); return; }
+      if (checking) return;
+      checking = true;
+      setConn('sync');
+      try {
+        // navigator.onLine only describes the local network interface; probe the
+        // actual Supabase API so a Wi-Fi connection without internet is not green.
+        const { error } = await supabase.from('klj_sessions').select('id').limit(1);
+        if (error) throw error;
+        const synced = await syncPendingOrders();
+        if (synced > 0) window.dispatchEvent(new Event('klj-orders-synced'));
+        setConn(loadPending().length > 0 ? 'sync' : 'online');
+      } catch {
+        setConn('offline');
+      } finally {
+        checking = false;
+      }
     };
     const update = () => {
       if (navigator.onLine) {
         setConn((c) => (c === 'offline' ? 'sync' : 'online'));
-        runSync();
+        void runSync();
       } else {
         setConn('offline');
       }
@@ -90,7 +105,7 @@ function App() {
     update();
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
-    const t = setInterval(runSync, 15000);
+    const t = setInterval(() => { void runSync(); }, 15000);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); clearInterval(t); };
   }, []);
 
@@ -207,7 +222,7 @@ function App() {
         {role === 'waiter' && !waiter && <WaiterEntry onBack={() => setRole('start')} onJoin={startWaiter} savedName={localStorage.getItem(LS_WAITER_NAME) || undefined} />}
         {role === 'waiter' && waiter && <WaiterDashboard session={waiter.session} waiterName={waiter.name} onLeave={leaveWaiter} connStatus={conn} />}
         {role === 'kitchen' && !kitchen && <KitchenEntry onBack={() => setRole('start')} onJoin={startKitchen} />}
-        {role === 'kitchen' && kitchen && <KitchenScreen session={kitchen.session} workerName={kitchen.name} workerSessionId={kitchen.workerSessionId} station={kitchen.station} onLeave={leaveKitchen} />}
+        {role === 'kitchen' && kitchen && <KitchenScreen session={kitchen.session} workerName={kitchen.name} workerSessionId={kitchen.workerSessionId} station={kitchen.station} onLeave={leaveKitchen} connStatus={conn} />}
         </div>
       </ToastProvider>
     </ThemeProvider>

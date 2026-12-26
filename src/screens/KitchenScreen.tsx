@@ -11,6 +11,9 @@ import { alertSound, alertNotify, type AlertScreen } from '../lib/alerts';
 import { useLiveSession } from '../lib/useLiveSession';
 import { BarOrderModal } from '../components/BarOrderModal';
 import { ThemeToggle } from '../components/ThemeControls';
+import { StatusDot } from '../components/ui';
+
+type ConnStatus = 'online' | 'sync' | 'offline';
 
 interface Props {
   session: Session;
@@ -19,9 +22,10 @@ interface Props {
   /** Welke keuken dit scherm is: drank of eten. */
   station: Station;
   onLeave: () => void;
+  connStatus: ConnStatus;
 }
 
-export function KitchenScreen({ session: initialSession, workerName, workerSessionId, station, onLeave }: Props) {
+export function KitchenScreen({ session: initialSession, workerName, workerSessionId, station, onLeave, connStatus }: Props) {
   const [session] = useLiveSession(initialSession);
   const { push } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -325,17 +329,26 @@ export function KitchenScreen({ session: initialSession, workerName, workerSessi
   }
 
   async function handleReprint(o: Order) {
-    requestPrint(session.id, o.id, o.num, workerName).catch(() => {});
-    push(`Bon #${o.num} opnieuw aangevraagd`, 'info');
+    try {
+      await requestPrint(session.id, o.id, o.num, workerName);
+      push(`Bon #${o.num} opnieuw aangevraagd`, 'info');
+    } catch (error) {
+      push(`Bon #${o.num} niet aangevraagd: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+    }
   }
 
   async function handleRevert(o: Order) {
     const prev = prevStatus(o.status);
     if (prev === null) return;
     viewingCompletedRef.current = false;
-    await updateOrderStatus(o.id, prev, undefined, session.id);
-    push(`#${o.num} → ${statusLabel(prev)} (teruggezet)`, 'info');
-    refresh();
+    try {
+      await updateOrderStatus(o.id, prev, undefined, session.id);
+      push(`#${o.num} → ${statusLabel(prev)} (teruggezet)`, 'info');
+      void refresh();
+    } catch (error) {
+      push(`Terugzetten van bestelling #${o.num} mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleExit() {
@@ -410,8 +423,8 @@ export function KitchenScreen({ session: initialSession, workerName, workerSessi
     void refresh();
   }
 
-  async function handleBarOrderSubmit(items: OrderItem[], note?: string) {
-    const order = await createOrder(session.id, 'Bar', workerName, items, session.vakje_value, note);
+  async function handleBarOrderSubmit(items: OrderItem[], note?: string, clientOrderId?: string) {
+    const order = await createOrder(session.id, 'Bar', workerName, items, session.vakje_value, note, clientOrderId, true);
     if (String(order.id).startsWith('local-')) {
       push('Bar bestelling offline opgeslagen — wordt later verzonden', 'info');
       return;
@@ -435,6 +448,7 @@ export function KitchenScreen({ session: initialSession, workerName, workerSessi
         <p className="text-ink text-xs truncate hidden sm:block">{session.event_name} · <span className="font-mono">{session.code}</span></p>
 
         <div className="ml-auto flex items-center gap-1.5 flex-wrap">
+          <StatusDot status={connStatus} />
           <ThemeToggle compact />
           <AlertControls screen={alertScreen} sessionId={session.id} role="kitchen" name={workerName} station={station} onMessage={(t) => push(t, 'info')} />
 

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Minus, Plus, Send, Loader2, Search, ChevronDown, Package } from 'lucide-react';
 import type { Product, OrderItem, Order, Box, Station } from '../lib/types';
-import { fmtEUR, vakjesFor, queueAhead, itemFromProduct } from '../lib/utils';
+import { fmtEUR, vakjesFor, queueAhead, itemFromProduct, uid } from '../lib/utils';
 import { OrderConfirmModal } from '../components/OrderConfirmModal';
 import { ThemeToggle } from '../components/ThemeControls';
 
@@ -14,7 +14,7 @@ interface Props {
   orders?: Order[];
   closed?: boolean;
   onBack: () => void;
-  onSubmit: (table: string, items: OrderItem[], note?: string) => Promise<Order>;
+  onSubmit: (table: string, items: OrderItem[], note?: string, clientOrderId?: string) => Promise<Order>;
 }
 
 export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], closed, onBack, onSubmit }: Props) {
@@ -27,6 +27,7 @@ export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], clo
   const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>({});
   const [confirmData, setConfirmData] = useState<{ items: OrderItem[]; table: string; order: Order } | null>(null);
   const cartBarRef = useRef<HTMLDivElement>(null);
+  const submitAttemptRef = useRef<{ fingerprint: string; id: string } | null>(null);
   const [cartBarHeight, setCartBarHeight] = useState(0);
 
   // Hidden products are excluded entirely; unavailable products show grayed out
@@ -125,12 +126,24 @@ export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], clo
     if (!table.trim()) return setErr('Vul een tafelnummer in (alleen cijfers).');
     if (cartLines.length === 0) return setErr('Voeg minstens één product toe.');
     setBusy(true); setErr('');
+    const submittedTable = table.trim();
+    const submittedNote = note.trim();
+    const submittedItems = cartLines.map((item) => ({
+      ...item,
+      ...(item.box_items ? { box_items: item.box_items.map((boxItem) => ({ ...boxItem })) } : {}),
+    }));
+    const fingerprint = JSON.stringify({ table: submittedTable, items: submittedItems, note: submittedNote });
+    const attempt = submitAttemptRef.current?.fingerprint === fingerprint
+      ? submitAttemptRef.current
+      : { fingerprint, id: uid() };
+    submitAttemptRef.current = attempt;
     try {
-      const order = await onSubmit(table.trim(), cartLines, note.trim() || undefined);
-      setConfirmData({ items: cartLines, table: table.trim(), order });
-      setCart({});
-      setNote('');
-      setTable('');
+      const order = await onSubmit(submittedTable, submittedItems, submittedNote || undefined, attempt.id);
+      setConfirmData({ items: submittedItems, table: submittedTable, order });
+      setCart((current) => JSON.stringify(Object.values(current)) === JSON.stringify(submittedItems) ? {} : current);
+      setNote((current) => current === submittedNote ? '' : current);
+      setTable((current) => current === submittedTable ? '' : current);
+      if (submitAttemptRef.current?.id === attempt.id) submitAttemptRef.current = null;
     } catch (e: any) { setErr(e.message || 'Verzenden mislukt.'); }
     finally { setBusy(false); }
   }

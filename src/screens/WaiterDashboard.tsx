@@ -103,8 +103,8 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
     return map;
   }, [orders]);
 
-  async function submitOrder(table: string, items: OrderItem[], note?: string): Promise<Order> {
-    const o = await createOrder(session.id, table, waiterName, items, session.vakje_value, note);
+  async function submitOrder(table: string, items: OrderItem[], note?: string, clientOrderId?: string): Promise<Order> {
+    const o = await createOrder(session.id, table, waiterName, items, session.vakje_value, note, clientOrderId);
     push(`Bestelling #${o.num || '(lokaal)'} verzonden`, 'success');
     refresh();
     return o;
@@ -158,9 +158,14 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
     const next = nextStatus(o.status);
     if (next === null) return;
     markOwnAction(o.id);
-    await updateOrderStatus(o.id, next, undefined, session.id);
-    push(`#${o.num} → ${statusLabel(next)}`, 'success');
-    refresh();
+    try {
+      await updateOrderStatus(o.id, next, undefined, session.id);
+      push(`#${o.num} → ${statusLabel(next)}`, 'success');
+      void refresh();
+    } catch (error) {
+      push(`Status van bestelling #${o.num} niet opgeslagen: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function confirmSkip() {
@@ -168,36 +173,58 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
     const next = nextStatus(skipConfirm.status);
     if (next) {
       markOwnAction(skipConfirm.id);
-      await updateOrderStatus(skipConfirm.id, next, undefined, session.id);
-      push(`#${skipConfirm.num} overgeslagen naar ${statusLabel(next)}`, 'info');
+      try {
+        await updateOrderStatus(skipConfirm.id, next, undefined, session.id);
+        push(`#${skipConfirm.num} overgeslagen naar ${statusLabel(next)}`, 'info');
+        setSkipConfirm(null);
+      } catch (error) {
+        push(`Overslaan van bestelling #${skipConfirm.num} mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+        void refresh();
+        return;
+      }
     }
     setSkipConfirm(null);
-    refresh();
+    void refresh();
   }
 
   async function handleRevert(o: Order) {
     const prev = prevStatus(o.status);
     if (prev === null) return;
     markOwnAction(o.id);
-    await updateOrderStatus(o.id, prev, undefined, session.id);
-    push(`#${o.num} → ${statusLabel(prev)} (teruggezet)`, 'info');
-    refresh();
+    try {
+      await updateOrderStatus(o.id, prev, undefined, session.id);
+      push(`#${o.num} → ${statusLabel(prev)} (teruggezet)`, 'info');
+      void refresh();
+    } catch (error) {
+      push(`Terugzetten van bestelling #${o.num} mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleCancel(o: Order, reason: string) {
     markOwnAction(o.id);
-    await updateOrderStatus(o.id, 'cancelled', reason, session.id);
-    setCancelOrder(null);
-    push(`#${o.num} geannuleerd`, 'info');
-    refresh();
+    try {
+      await updateOrderStatus(o.id, 'cancelled', reason, session.id);
+      setCancelOrder(null);
+      push(`#${o.num} geannuleerd`, 'info');
+      void refresh();
+    } catch (error) {
+      push(`Annuleren van bestelling #${o.num} mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   async function handleEditSave(items: OrderItem[], note?: string) {
     if (!editOrder) return;
     const total = items.reduce((s, i) => s + i.price * i.qty, 0);
     const vakjes = items.reduce((s, i) => s + vakjesFor(i.price, session.vakje_value, i.vakjes_override) * i.qty, 0);
-    await updateOrder(editOrder.id, { items, total, vakjes, note: note || null });
-    setEditOrder(null); push('Aangepast'); refresh();
+    try {
+      await updateOrder(editOrder.id, { items, total, vakjes, note: note || null });
+      setEditOrder(null); push('Aangepast'); void refresh();
+    } catch (error) {
+      push(`Bestelling aanpassen mislukt: ${error instanceof Error ? error.message : 'controleer de verbinding'}`, 'error');
+      void refresh();
+    }
   }
 
   if (view === 'new') return <NewOrder products={products} vakjeValue={session.vakje_value} waiter={waiterName} boxes={boxes} orders={orders} closed={!!session.closed_at} onBack={() => setView('main')} onSubmit={submitOrder} />;

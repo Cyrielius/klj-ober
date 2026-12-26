@@ -8,27 +8,14 @@
 /*
 # KLJ Bestelsysteem — Full schema with boxen feature
 
-This migration:
-1. Drops the old test tables from the previous iteration
-2. Creates the full KLJ schema matching the GitHub repo
-3. Adds boxen (product bundles) feature tables
-4. Sets up RLS, RPCs, storage buckets, and realtime
+This script creates/updates the KLJ schema, policies, RPCs, storage buckets and realtime.
+It intentionally leaves unrelated legacy/test tables untouched.
 
 ## Tables
 - klj_sessions, klj_products, klj_tables, klj_orders, klj_order_events
 - klj_kitchen_sessions, klj_print_queue
 - klj_boxes, klj_box_items (NEW: product bundles for the boxen feature)
 */
-
--- ============================================================
--- 0. Drop old test tables
--- ============================================================
-DROP TABLE IF EXISTS order_items CASCADE;
-DROP TABLE IF EXISTS orders CASCADE;
-DROP TABLE IF EXISTS box_items CASCADE;
-DROP TABLE IF EXISTS boxes CASCADE;
-DROP TABLE IF EXISTS workers CASCADE;
-DROP TABLE IF EXISTS products CASCADE;
 
 -- ============================================================
 -- 1. klj_sessions
@@ -140,6 +127,7 @@ CREATE TABLE IF NOT EXISTS klj_orders (
   join_request_by text,
   join_request_session_id text,
   join_request_at timestamptz,
+  client_order_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -540,7 +528,11 @@ ALTER TABLE klj_products ADD COLUMN IF NOT EXISTS prep_seconds integer;
 -- Bestellingen: elk deel (drank / eten) is een eigen rij; group_id koppelt ze aan elkaar
 ALTER TABLE klj_orders ADD COLUMN IF NOT EXISTS station text NOT NULL DEFAULT 'drink';
 ALTER TABLE klj_orders ADD COLUMN IF NOT EXISTS group_id uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE klj_orders ADD COLUMN IF NOT EXISTS client_order_id text;
 CREATE INDEX IF NOT EXISTS klj_orders_group_idx ON klj_orders (group_id);
+CREATE UNIQUE INDEX IF NOT EXISTS klj_orders_client_order_station_uq
+  ON klj_orders (session_id, client_order_id, station)
+  WHERE client_order_id IS NOT NULL;
 
 -- Evenement afsluiten (leeg = open)
 ALTER TABLE klj_sessions ADD COLUMN IF NOT EXISTS closed_at timestamptz;

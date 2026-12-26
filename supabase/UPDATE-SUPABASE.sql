@@ -12,7 +12,11 @@ ALTER TABLE klj_products ADD COLUMN IF NOT EXISTS prep_seconds integer;
 -- Bestellingen: elk deel (drank / eten) is een eigen rij, group_id koppelt ze aan elkaar
 ALTER TABLE klj_orders ADD COLUMN IF NOT EXISTS station text NOT NULL DEFAULT 'drink';
 ALTER TABLE klj_orders ADD COLUMN IF NOT EXISTS group_id uuid NOT NULL DEFAULT gen_random_uuid();
+ALTER TABLE klj_orders ADD COLUMN IF NOT EXISTS client_order_id text;
 CREATE INDEX IF NOT EXISTS klj_orders_group_idx ON klj_orders (group_id);
+CREATE UNIQUE INDEX IF NOT EXISTS klj_orders_client_order_station_uq
+  ON klj_orders (session_id, client_order_id, station)
+  WHERE client_order_id IS NOT NULL;
 
 -- Evenement afsluiten (leeg = open)
 ALTER TABLE klj_sessions ADD COLUMN IF NOT EXISTS closed_at timestamptz;
@@ -39,13 +43,13 @@ ALTER TABLE klj_sessions ADD COLUMN IF NOT EXISTS timer_sound_url text;
 ALTER TABLE klj_sessions ADD COLUMN IF NOT EXISTS food_sound_type text;
 ALTER TABLE klj_sessions ADD COLUMN IF NOT EXISTS food_sound_url text;
 
--- Controle: dit moet 12 rijen tonen (alle nieuwe kolommen)
+-- Controle: dit moet 13 rijen tonen (alle nieuwe kolommen)
 SELECT table_name, column_name
 FROM information_schema.columns
 WHERE table_schema = 'public'
   AND (table_name, column_name) IN (
     ('klj_products','cost_price'), ('klj_products','station'), ('klj_products','prep_seconds'),
-    ('klj_orders','station'), ('klj_orders','group_id'),
+    ('klj_orders','station'), ('klj_orders','group_id'), ('klj_orders','client_order_id'),
     ('klj_sessions','closed_at'), ('klj_sessions','timer_sound_type'), ('klj_sessions','timer_sound_url'),
     ('klj_sessions','food_sound_type'), ('klj_sessions','food_sound_url'),
     ('klj_kitchen_workers','is_working_food'),
