@@ -238,32 +238,34 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
   const receivedLabel = 'Verzonden';
 
   return (
-    <div className="min-h-full flex flex-col">
+    <div className="min-h-full flex flex-col waiter-touch">
       <header className="sticky top-0 z-30 bg-paper backdrop-blur border-b border-wash">
-        <div className="max-w-5xl mx-auto px-3 py-2.5 flex items-center gap-2">
-          {view !== 'main' && <button onClick={() => setView('main')} className="btn-ghost px-2 py-1.5"><ArrowLeft size={16} /></button>}
+        <div className="max-w-5xl mx-auto px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          {view !== 'main' && <button onClick={() => setView('main')} className="btn-ghost p-1.5" aria-label="Terug"><ArrowLeft size={18} /></button>}
           <div className="flex-1 min-w-0">
             <h1 className="font-bold text-sm text-ink truncate">{waiterName}</h1>
             <p className="text-ink text-xs truncate">{session.event_name} · <span className="font-mono">{session.code}</span></p>
           </div>
           <StatusDot status={connStatus} />
+          <div className="order-last flex w-full items-center justify-end gap-1.5 sm:order-none sm:w-auto sm:gap-2">
           <AlertControls screen="waiter" sessionId={session.id} role="waiter" name={waiterName} onMessage={(t) => push(t, 'info')} />
           <ThemeToggle compact />
           {view === 'main' ? (
             <>
               <button
                 onClick={() => setOnlyMine((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${onlyMine ? 'bg-emerald-500/20 text-seeker-dark border border-emerald-500/40' : 'btn-ghost'}`}
+                className={`px-2.5 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${onlyMine ? 'bg-emerald-500/20 text-seeker-dark border border-emerald-500/40' : 'btn-ghost'}`}
                 title="Toon enkel jouw eigen bestellingen"
+                aria-pressed={onlyMine}
               >
                 <User size={14} /> {onlyMine ? 'Alleen mij' : 'Iedereen'}
               </button>
               <div className="relative">
-              <button onClick={() => setMoreOpen((v) => !v)} className="btn-ghost p-1.5"><MoreVertical size={16} /></button>
+              <button onClick={() => setMoreOpen((v) => !v)} className="btn-ghost p-1.5" aria-label="Meer opties" aria-expanded={moreOpen}><MoreVertical size={18} /></button>
               {moreOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
-                  <div className="absolute right-0 top-full mt-1 z-50 card p-1.5 flex flex-col gap-0.5 min-w-[180px]">
+                  <div className="absolute right-0 top-full mt-1 z-50 card p-1.5 flex flex-col gap-0.5 min-w-[200px]">
                     <MoreBtn icon={<Search size={14} />} label="Zoeken" onClick={() => { setView('search'); setMoreOpen(false); }} />
                     <MoreBtn icon={<History size={14} />} label="Laatste" onClick={() => { setView('history'); setMoreOpen(false); }} />
                     <MoreBtn icon={<BarChart3 size={14} />} label="Mijn statistieken" onClick={() => { setView('stats'); setMoreOpen(false); }} />
@@ -275,8 +277,9 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
             </div>
             </>
           ) : (
-            <button onClick={onLeave} className="btn-ghost p-1.5"><LogOut size={16} /></button>
+            <button onClick={onLeave} className="btn-ghost p-1.5" aria-label="Uitloggen"><LogOut size={18} /></button>
           )}
+          </div>
         </div>
       </header>
 
@@ -489,7 +492,7 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
 
 function MoreBtn({ icon, label, onClick, danger }: { icon: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
   return (
-    <button onClick={onClick} className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs text-left transition hover:bg-wash ${danger ? 'text-danger-dark' : 'text-ink'}`}>
+    <button onClick={onClick} className={`flex items-center gap-2.5 px-3 py-2 text-sm text-left transition hover:bg-wash ${danger ? 'text-danger-dark' : 'text-ink'}`}>
       {icon} {label}
     </button>
   );

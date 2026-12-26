@@ -149,12 +149,12 @@ export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], clo
   }
 
   return (
-    <div className="min-h-full flex flex-col">
-      <div className="sticky top-0 z-20 bg-paper backdrop-blur border-b border-wash px-3 py-2.5 flex items-center gap-2">
-        <button onClick={onBack} className="btn-ghost px-2 py-1.5"><ArrowLeft size={16} /></button>
-        <h2 className="text-base font-bold text-ink">Nieuwe bestelling</h2>
+    <div className="min-h-full flex flex-col waiter-touch">
+      <div className="sticky top-0 z-20 bg-paper backdrop-blur border-b border-wash px-3 py-2 flex items-center gap-2">
+        <button onClick={onBack} className="btn-ghost p-1.5" aria-label="Terug"><ArrowLeft size={18} /></button>
+        <h2 className="text-base font-bold text-ink truncate min-w-0">Nieuwe bestelling</h2>
         <ThemeToggle compact />
-        <span className="ml-auto text-xs text-ink">Ober: {waiter}</span>
+        <span className="ml-auto text-xs text-ink truncate min-w-0">Ober: {waiter}</span>
       </div>
 
       {closed && (
@@ -296,7 +296,7 @@ export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], clo
               {cartLines.map((l) => (
                 <div key={l.product_id} className="flex items-center gap-2 text-sm">
                   <span className="bg-wash rounded px-1.5 py-0.5 font-mono text-xs font-bold">{l.qty}×</span>
-                  <span className="flex-1 text-ink">{l.name}</span>
+                  <span className="flex-1 min-w-0 truncate text-ink">{l.name}</span>
                   {l.is_box && l.box_items && (
                     <span className="text-flag-dark text-[10px] hidden sm:inline">({l.box_items.length} items)</span>
                   )}

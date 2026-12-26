@@ -123,7 +123,7 @@ export function OrderCard({ order, expanded, onToggle, onAdvance, onRevert, onEd
               <span className="badge bg-violet-500/10 text-violet-dark">{order.vakjes} vakjes</span>
             </div>
             {onDetails && (
-              <button onClick={() => onDetails(order)} className="text-xs text-ink hover:text-ink transition">
+              <button onClick={() => onDetails(order)} className="btn-ghost px-3 py-1.5 text-xs">
                 Details
               </button>
             )}
@@ -149,7 +149,7 @@ export function OrderCard({ order, expanded, onToggle, onAdvance, onRevert, onEd
                     else onCancel?.(order);
                     setConfirmAction(null);
                   }}
-                  className={`flex-1 py-2 text-xs rounded-md font-semibold transition ${confirmAction === 'advance' ? 'bg-emerald-600 hover:bg-emerald-500 text-ink' : 'bg-red-600 hover:bg-red-500 text-ink'}`}
+                  className={`flex-1 px-2 py-2 text-xs font-semibold transition flex items-center justify-center ${confirmAction === 'advance' ? 'bg-emerald-600 hover:bg-emerald-500 text-ink' : 'bg-red-600 hover:bg-red-500 text-ink'}`}
                 >
                   Bevestigen
                 </button>

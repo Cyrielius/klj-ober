@@ -93,9 +93,36 @@ button:disabled { cursor: not-allowed; }
 }
 
 /* Device-local theme controls. */
-.theme-toggle { min-height: 36px; flex: none; }
-.theme-toggle-compact { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.theme-toggle { min-height: 44px; flex: none; }
+.theme-toggle-compact { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .theme-picker button[aria-pressed='true'] { cursor: default; }
+
+/* Startscherm en aanmeldschermen: wit vierkantjesraster zoals KLJ Quiz. */
+.start-screen {
+  position: relative;
+  overflow: hidden;
+  background-color: #ffffff;
+  background-image: linear-gradient(rgba(45, 48, 42, .055) 1px, transparent 1px), linear-gradient(90deg, rgba(45, 48, 42, .055) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.start-screen::before,
+.start-screen::after { content: ''; position: absolute; pointer-events: none; border: 1.5px solid rgba(45, 48, 42, .10); transform: rotate(18deg); }
+.start-screen::before { width: 320px; height: 320px; right: -120px; top: -150px; }
+.start-screen::after { width: 210px; height: 210px; left: -90px; bottom: -110px; border-color: rgba(163, 58, 48, .16); }
+:root[data-theme='dark'] .start-screen { background-color: rgb(var(--paper-rgb)); background-image: linear-gradient(rgba(232, 230, 223, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(232, 230, 223, .07) 1px, transparent 1px); }
+:root[data-theme='dark'] .start-screen::before { border-color: rgba(232, 230, 223, .12); }
+:root[data-theme='dark'] .start-screen::after { border-color: rgba(232, 230, 223, .10); }
+.start-role-card { background: #ffffff; border: 1.5px solid rgb(var(--ink-rgb) / .16); transition: transform .12s, border-color .12s, background-color .12s; }
+.start-role-card:hover { background: #ffffff; border-color: var(--ink); transform: translateY(-2px); }
+:root[data-theme='dark'] .start-role-card { background: var(--surface); border-color: rgb(var(--ink-rgb) / .2); }
+:root[data-theme='dark'] .start-role-card:hover { background: var(--surface); border-color: var(--ink); }
+
+/* Grotere tikdoelen op gsm voor de ober-flow. */
+@media (max-width: 640px), (pointer: coarse) {
+  .waiter-touch button { min-height: 44px; min-width: 44px; }
+  .waiter-touch button.min-h-\[48px\] { min-height: 48px; }
+  .waiter-touch button.min-h-\[52px\] { min-height: 52px; }
+}
 
 /* Statuskleuren: het palet komt uit tailwind.config.js; tekst blijft leesbaar. */
 .bg-emerald-400, .bg-emerald-500, .bg-emerald-600,

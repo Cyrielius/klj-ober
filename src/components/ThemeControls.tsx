@@ -20,7 +20,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export function ThemePicker({ className = '' }: { className?: string }) {
+export function ThemePicker({ className = '', hideLabelsOnMobile = false }: { className?: string; hideLabelsOnMobile?: boolean }) {
   const { theme, setTheme } = useThemePreference();
   const options: { value: ThemeName; label: string; Icon: typeof Sun }[] = [
     { value: 'light', label: 'Licht', Icon: Sun },
@@ -35,11 +35,12 @@ export function ThemePicker({ className = '' }: { className?: string }) {
           key={value}
           onClick={() => setTheme(value)}
           aria-pressed={theme === value}
-          className={`btn px-3 py-2 text-sm ${theme === value ? 'btn-primary' : 'btn-ghost'}`}
+          aria-label={`${label} thema`}
+          title={`${label} thema`}
+          className={`btn min-h-[44px] min-w-[44px] px-3 py-2 text-sm ${theme === value ? 'btn-primary' : 'btn-ghost'}`}
         >
           <Icon size={16} aria-hidden="true" />
-          {label}
-          <span className="sr-only"> thema</span>
+          <span className={hideLabelsOnMobile ? 'hidden sm:inline' : undefined}>{label}</span>
         </button>
       ))}
     </div>

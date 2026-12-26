@@ -48,15 +48,17 @@ export function EditOrderModal({ order, products, vakjeValue, onClose, onSave, o
           <p className="label mb-1.5">Producten</p>
           <div className="flex flex-col gap-1.5">
             {items.map((l, idx) => (
-              <div key={`${l.product_id}-${idx}`} className="flex items-center gap-2 text-sm bg-wash rounded-md p-2">
-                <span className="flex-1 text-ink">
+              <div key={`${l.product_id}-${idx}`} className="flex flex-col gap-2 text-sm bg-wash p-2">
+                <span className="text-ink">
                   {l.name}{l.from_box ? ` (${l.from_box})` : ''} — {fmtEUR(l.price)}
                 </span>
-                <input className="input py-1 px-2 text-xs w-28" placeholder="opmerking" value={l.note || ''} onChange={(e) => setNoteLine(idx, e.target.value)} />
-                <button onClick={() => changeQty(idx, -1)} className="btn-ghost p-1"><Minus size={12} /></button>
-                <span className="font-mono w-5 text-center text-xs">{l.qty}</span>
-                <button onClick={() => changeQty(idx, 1)} className="btn-ghost p-1"><Plus size={12} /></button>
-                <button onClick={() => changeQty(idx, -l.qty)} className="btn-danger p-1"><Trash2 size={12} /></button>
+                <div className="flex items-center gap-2">
+                  <input className="input py-1 px-2 text-xs flex-1 min-w-0" placeholder="opmerking" value={l.note || ''} onChange={(e) => setNoteLine(idx, e.target.value)} />
+                  <button onClick={() => changeQty(idx, -1)} className="btn-ghost p-1" aria-label="Aantal verlagen"><Minus size={14} /></button>
+                  <span className="font-mono w-5 text-center text-xs">{l.qty}</span>
+                  <button onClick={() => changeQty(idx, 1)} className="btn-ghost p-1" aria-label="Aantal verhogen"><Plus size={14} /></button>
+                  <button onClick={() => changeQty(idx, -l.qty)} className="btn-danger p-1" aria-label="Regel verwijderen"><Trash2 size={14} /></button>
+                </div>
               </div>
             ))}
           </div>
