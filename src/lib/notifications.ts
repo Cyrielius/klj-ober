@@ -53,7 +53,7 @@ export function isIOS(): boolean {
 }
 
 export function isStandalone(): boolean {
-  return window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+  return window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 export function notificationPermission(): NotificationPermission {
@@ -74,7 +74,7 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 export async function showNotification(title: string, body: string, tag?: string): Promise<void> {
   if (!notificationsSupported()) return;
   if (Notification.permission !== 'granted') return;
-  const options: any = {
+  const options: NotificationOptions & { renotify?: boolean; vibrate?: number[] } = {
     body,
     tag: tag || 'klj-order',
     renotify: true,

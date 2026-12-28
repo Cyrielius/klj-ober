@@ -42,11 +42,6 @@ export function Receipt({ order, vakjeValue, logoUrl, width = '80mm' }: Props) {
     margin: `${is58 ? 5 : 7}px 0`,
   };
 
-  const solidLine: CSSProperties = {
-    borderTop: `2px solid ${ink}`,
-    margin: `${is58 ? 4 : 6}px 0`,
-  };
-
   const center: CSSProperties = { textAlign: 'center' as const };
   const flexBetween: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center' };
   const flexBetweenEnd: CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' };

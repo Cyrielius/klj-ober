@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Modal } from './Modal';
-import { Plus, Trash2, Loader as Loader2, ArrowUp, ArrowDown, Volume2, Users, Palette, Clock, Upload, Image as ImageIcon } from 'lucide-react';
+import { Loader as Loader2, Volume2, Users, Palette, Clock, Upload, Image as ImageIcon } from 'lucide-react';
 import type { Product, Session, ProductAvailability, SoundType, Station } from '../lib/types';
-import { fmtEUR, playNotificationSound, preloadSound } from '../lib/utils';
+import { errorMessage, fmtEUR, playNotificationSound, preloadSound } from '../lib/utils';
 import { supabase } from '../lib/supabase';
 
 interface ProductModalProps {
@@ -19,7 +19,7 @@ export function ProductModal({ product, sessionId, onClose, onSave }: ProductMod
   const [price, setPrice] = useState(String(product?.price ?? ''));
   const [emoji, setEmoji] = useState(product?.emoji || '🛎️');
   const [category, setCategory] = useState(product?.category || 'Overige');
-  const [availability, setAvailability] = useState<ProductAvailability>(product?.availability || 'available');
+  const [availability, setAvailability] = useState<ProductAvailability>(product?.availability || (product?.available === false ? 'unavailable' : 'available'));
   const [photoUrl, setPhotoUrl] = useState(product?.photo_url || '');
   const [vakjesOverride, setVakjesOverride] = useState(product?.vakjes_override != null ? String(product.vakjes_override) : '');
   const [station, setStation] = useState<Station>(product?.station ?? 'drink');
@@ -58,8 +58,8 @@ export function ProductModal({ product, sessionId, onClose, onSave }: ProductMod
         station,
         prep_seconds: station === 'food' && prepSeconds.trim() !== '' ? Math.max(0, Math.round(Number(prepSeconds) || 0)) || null : null,
       });
-    } catch (e: any) {
-      setErr(e?.message || 'Opslaan mislukt.');
+    } catch (e: unknown) {
+      setErr(errorMessage(e, 'Opslaan mislukt.'));
     } finally { setBusy(false); }
   }
 
@@ -279,8 +279,8 @@ export function SettingsModal({ session, sound, onClose, onSave, onToggleSound }
       const { data: urlData } = supabase.storage.from('klj-logos').getPublicUrl(path);
       setLogoUrl(urlData.publicUrl);
       await onSave({ logo_url: urlData.publicUrl }, true);
-    } catch (e: any) {
-      setErr('Logo upload mislukt: ' + (e?.message || 'onbekende fout'));
+    } catch (e: unknown) {
+      setErr('Logo upload mislukt: ' + errorMessage(e));
     } finally {
       setLogoBusy(false);
     }
@@ -306,8 +306,8 @@ export function SettingsModal({ session, sound, onClose, onSave, onToggleSound }
       const buf = await preloadSound(urlData.publicUrl);
       if (!buf) setErr('Geluid opgeslagen, maar dit audiobestand kon niet direct gedecodeerd worden (probeer een standaard MP3/WAV).');
       void playNotificationSound('custom', urlData.publicUrl);
-    } catch (e: any) {
-      alert('Upload mislukt: ' + (e?.message || 'onbekende fout'));
+    } catch (e: unknown) {
+      alert('Upload mislukt: ' + errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -332,8 +332,8 @@ export function SettingsModal({ session, sound, onClose, onSave, onToggleSound }
       const buf = await preloadSound(urlData.publicUrl);
       if (!buf) setErr('Geluid opgeslagen, maar dit audiobestand kon niet direct gedecodeerd worden (probeer een standaard MP3/WAV).');
       void playNotificationSound('custom', urlData.publicUrl);
-    } catch (e: any) {
-      alert('Upload mislukt: ' + (e?.message || 'onbekende fout'));
+    } catch (e: unknown) {
+      alert('Upload mislukt: ' + errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -363,8 +363,8 @@ export function SettingsModal({ session, sound, onClose, onSave, onToggleSound }
         food_sound_url: foodSoundUrl,
         logo_url: logoUrl,
       });
-    } catch (e: any) {
-      setErr(e?.message || 'Opslaan mislukt — onbekende fout.');
+    } catch (e: unknown) {
+      setErr(errorMessage(e, 'Opslaan mislukt — onbekende fout.'));
     } finally { setBusy(false); }
   }
 

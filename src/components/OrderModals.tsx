@@ -135,11 +135,10 @@ export function CancelModal({ order, onClose, onConfirm }: CancelProps) {
 
 interface DetailsProps {
   order: Order;
-  vakjeValue: number;
   onClose: () => void;
 }
 
-export function DetailsModal({ order, vakjeValue, onClose }: DetailsProps) {
+export function DetailsModal({ order, onClose }: DetailsProps) {
   return (
     <Modal open onClose={onClose} title={`Bestelling #${order.num}`} size="md">
       <div className="flex flex-col gap-1.5 text-sm">

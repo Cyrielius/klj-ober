@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Loader2, Smartphone, Wifi } from 'lucide-react';
 import { joinSession } from '../lib/db';
-import { unlockAudio } from '../lib/utils';
+import { errorMessage, unlockAudio } from '../lib/utils';
 import { ThemeToggle } from '../components/ThemeControls';
 import type { Session } from '../lib/types';
 
@@ -20,6 +20,9 @@ export function WaiterEntry({ onBack, onJoin, savedName }: Props) {
   })();
   const [name, setName] = useState(savedName || '');
   const [code, setCode] = useState(initialCode);
+  const viaKitchenQr = (() => {
+    try { return new URLSearchParams(window.location.search).get('role') === 'kitchen'; } catch { return false; }
+  })();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -32,7 +35,7 @@ export function WaiterEntry({ onBack, onJoin, savedName }: Props) {
       const result = await joinSession(code.trim(), '', 'waiter', name.trim());
       if (!result.session) return setErr(result.error || 'Sessie niet gevonden.');
       onJoin(result.session, name.trim());
-    } catch (e: any) { setErr(e.message || 'Fout bij verbinden.'); }
+    } catch (e: unknown) { setErr(errorMessage(e, 'Fout bij verbinden.')); }
     finally { setBusy(false); }
   }
 
@@ -62,6 +65,7 @@ export function WaiterEntry({ onBack, onJoin, savedName }: Props) {
               <label className="label" htmlFor="waiter-code">Sessiecode</label>
               <input id="waiter-code" className="input tracking-widest text-center text-base mt-1" placeholder="000000" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => e.key === 'Enter' && connect()} />
             </div>
+            {viaKitchenQr && <p className="text-flag-dark text-xs font-medium">De keuken werkt enkel op een computer of tablet. Op een gsm kan je enkel als ober aanmelden — de sessiecode staat al ingevuld.</p>}
             {initialCode && <p className="text-seeker-dark text-xs">Sessiecode ingevuld via QR-code.</p>}
             {err && <p className="text-danger-dark text-sm font-medium">{err}</p>}
             <button onClick={connect} className="btn-primary min-h-[52px] w-full py-3 text-base" disabled={busy}>

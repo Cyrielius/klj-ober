@@ -1,4 +1,5 @@
-export type OrderStatus = 'pending' | 'done' | 'completed' | 'cancelled';
+/** Bestelstatus: de ober verstuurt (pending); de keuken of de ober rondt af (completed); of de bestelling wordt geannuleerd (cancelled). */
+export type OrderStatus = 'pending' | 'completed' | 'cancelled';
 export type ProductAvailability = 'available' | 'unavailable' | 'hidden';
 export type Station = 'drink' | 'food';
 export type SoundType = 'beep' | 'chime' | 'ding' | 'alert' | 'custom';

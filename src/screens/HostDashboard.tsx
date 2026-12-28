@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { createRoot as ReactDOMCreateRoot } from 'react-dom/client';
-import { LogOut, ListOrdered, UtensilsCrossed, BarChart3, Settings, Plus, QrCode, Volume2, VolumeX, Download, Upload, ArrowUp, ArrowDown, Users, Smartphone, Flame, Package } from 'lucide-react';
-import type { Session, Product, Order, OrderItem, Box, KitchenWorker } from '../lib/types';
-import { fmtEUR, waitMinutes, statusLabel, advanceLabel, nextStatus, prevStatus, playNotificationSound, groupOrders, groupBucket, mergeGroupRows, groupKey, fmtCountdown, worksIn, vakjesFor } from '../lib/utils';
+import { LogOut, ListOrdered, UtensilsCrossed, BarChart3, Settings, Plus, QrCode, Download, Upload, ArrowUp, ArrowDown, Users, Smartphone, Flame, Package } from 'lucide-react';
+import type { Session, Product, ProductAvailability, Station, Order, OrderItem, Box, BoxItem, KitchenWorker } from '../lib/types';
+import { errorMessage, fmtEUR, waitMinutes, statusLabel, nextStatus, prevStatus, groupOrders, groupBucket, mergeGroupRows, groupKey, fmtCountdown, worksIn, vakjesFor } from '../lib/utils';
 import { OrderGroupFrame } from '../components/OrderGroupFrame';
 import { fetchProducts, fetchOrders, updateOrderStatus, updateOrder, upsertProduct, deleteProduct, reorderProducts, updateSession, fetchPrintQueue, deletePrintJob, fetchOrderWithSiblings, fetchBoxes, createBox, deleteBox, fetchKitchenWorkers, addKitchenWorker, deleteKitchenWorker, setKitchenWorkerWorking, getSessionPin } from '../lib/db';
 import { OrderCard, type TimerThresholds } from '../components/OrderCard';
@@ -15,7 +15,6 @@ import { ProductModal, SettingsModal, UsersModal } from '../components/AdminModa
 import { useToast } from '../components/Toast';
 import { ThemePicker, ThemeToggle } from '../components/ThemeControls';
 import { StatusDot } from '../components/ui';
-import { supabase } from '../lib/supabase';
 import { useRealtime } from '../lib/useRealtime';
 import { connectUSBPrinter, connectSerialPrinter, connectDymoPrinter, disconnectPrinter, isPrinterConnected, isDymoConnected, isWebUSBSupported, isWebSerialSupported, printReceiptThermal, printQRCodes, onPrinterChange } from '../lib/printer';
 import { Printer, Usb, Cable, CheckCircle2, XCircle, Tag, X } from 'lucide-react';
@@ -24,6 +23,7 @@ import { useAlertPrefs, alertSound, alertNotify } from '../lib/alerts';
 import { useLiveSession } from '../lib/useLiveSession';
 
 type Tab = 'orders' | 'products' | 'boxen' | 'keuken' | 'stats' | 'settings';
+type BoxWithItems = Box & { box_items: (BoxItem & { product?: Product })[] };
 type ConnStatus = 'online' | 'sync' | 'offline';
 
 interface Props {
@@ -36,7 +36,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   const { push } = useToast();
   const [tab, setTab] = useState<Tab>('orders');
   const [products, setProducts] = useState<Product[]>([]);
-  const [boxes, setBoxes] = useState<(Box & { box_items: any[] })[]>([]);
+  const [boxes, setBoxes] = useState<BoxWithItems[]>([]);
   const [kitchenWorkers, setKitchenWorkers] = useState<KitchenWorker[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [showPin, setShowPin] = useState(false);
@@ -53,7 +53,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   const [settingsModal, setSettingsModal] = useState(false);
   const [closeModal, setCloseModal] = useState(false);
   const [usersModal, setUsersModal] = useState(false);
-  const [knownOrderIds, setKnownOrderIds] = useState<Set<string>>(new Set());
+  const [, setKnownOrderIds] = useState<Set<string>>(new Set());
   const [currentSession, setCurrentSession] = useLiveSession(session);
   const [printerConnected, setPrinterConnected] = useState(isPrinterConnected());
   const [dymoConnected, setDymoConnected] = useState(isDymoConnected());
@@ -61,7 +61,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   // Houd de UI in sync met de printer-verbindingsstatus.
   useEffect(() => onPrinterChange((ok) => { setPrinterConnected(ok); setDymoConnected(isDymoConnected()); }), []);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const toggleExpanded = (id: string) => setExpandedIds((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleExpanded = (id: string) => setExpandedIds((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const joinUrl = `${location.origin}${import.meta.env.BASE_URL ?? '/'}?code=${currentSession.code}`;
 
@@ -107,10 +107,11 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
       setOrders(os);
       fetchBoxes(currentSession.id).then(setBoxes).catch(() => {});
       fetchKitchenWorkers(currentSession.id).then(setKitchenWorkers).catch(() => {});
-    } catch {}
+    } catch { /* verversen mislukt; volgende ronde opnieuw */ }
   }
 
-  useEffect(() => { refresh(); /* eslint-disable-next-line */ }, [currentSession.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { refresh(); }, [currentSession.id]);
 
   useRealtime(currentSession.id, refresh, processPrintQueue, undefined);
 
@@ -165,10 +166,9 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
     const groups = groupOrders(orders);
     const latest = (g: ReturnType<typeof groupOrders>[number]) => g.rows.reduce((m, r) => { const x = r.picked_up_at || r.updated_at; return x > m ? x : m; }, '');
     const pending = groups.filter((g) => groupBucket(g) === 'open').sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const done = groups.filter((g) => groupBucket(g) === 'done').sort((a, b) => latest(b).localeCompare(latest(a)));
     const completed = groups.filter((g) => groupBucket(g) === 'completed').sort((a, b) => latest(b).localeCompare(latest(a)));
     const cancelled = groups.filter((g) => groupBucket(g) === 'cancelled').sort((a, b) => b.num - a.num);
-    return { pending, done, completed, cancelled };
+    return { pending, completed, cancelled };
   }, [orders]);
 
   /** Alle delen van een bestelling in een sectie, als één kader. */
@@ -265,17 +265,23 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   const openGroupCount = useMemo(() => groupOrders(orders).filter((g) => groupBucket(g) === 'open').length, [orders]);
 
   async function handleCloseEvent() {
+    const closed_at = new Date().toISOString();
     try {
-      const closed_at = new Date().toISOString();
       await updateSession(currentSession.id, { closed_at });
       setCurrentSession((s) => ({ ...s, closed_at }));
       setCloseModal(false);
-      // Back-up: verse gegevens ophalen zodat er niets ontbreekt
+    } catch (e: unknown) {
+      push('Afsluiten mislukt: ' + (e instanceof Error ? e.message : 'onbekende fout'), 'error');
+      return;
+    }
+    // Back-up: verse gegevens ophalen zodat er niets ontbreekt. Het evenement is al
+    // afgesloten; een fout bij het downloaden mag dat niet als "niet afgesloten" tonen.
+    try {
       const fresh = await fetchOrders(currentSession.id);
       downloadBackup(fresh, products, currentSession.event_name);
       push('Evenement afgesloten — back-up gedownload', 'success');
-    } catch (e: any) {
-      push('Afsluiten mislukt: ' + (e?.message || 'onbekende fout'), 'error');
+    } catch (e: unknown) {
+      push('Evenement afgesloten, maar de back-up downloaden mislukte: ' + (e instanceof Error ? e.message : 'onbekende fout'), 'error');
     }
   }
 
@@ -284,19 +290,19 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
       await updateSession(currentSession.id, { closed_at: null });
       setCurrentSession((s) => ({ ...s, closed_at: null }));
       push('Evenement heropend — bestellen kan weer', 'success');
-    } catch (e: any) {
-      push('Heropenen mislukt: ' + (e?.message || 'onbekende fout'), 'error');
+    } catch (e: unknown) {
+      push('Heropenen mislukt: ' + errorMessage(e), 'error');
     }
   }
 
-  async function handleSettingsSave(patch: any, keepOpen = false) {
+  async function handleSettingsSave(patch: Partial<Session>, keepOpen = false) {
     try {
       await updateSession(currentSession.id, patch);
       setCurrentSession((s) => ({ ...s, ...patch }));
       if (!keepOpen) setSettingsModal(false);
       push('Instellingen opgeslagen', 'success');
-    } catch (e: any) {
-      push('Opslaan mislukt: ' + (e?.message || 'onbekende fout'), 'error');
+    } catch (e: unknown) {
+      push('Opslaan mislukt: ' + errorMessage(e), 'error');
     }
   }
 
@@ -318,8 +324,8 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   function handlePrintQRCodes() {
     printQRCodes([
       { url: `${joinUrl}&role=waiter`, title: 'Ober', desc: 'Scan om als ober te verbinden' },
-      { url: `${joinUrl}&role=kitchen&station=drink`, title: 'Keuken drank', desc: 'Scan om als drank-keuken te verbinden' },
-      { url: `${joinUrl}&role=kitchen&station=food`, title: 'Keuken eten', desc: 'Scan om als eten-keuken te verbinden' },
+      { url: `${joinUrl}&role=kitchen&station=drink`, title: 'Keuken drank', desc: 'Scan om als drank-keuken te verbinden (computer of tablet)' },
+      { url: `${joinUrl}&role=kitchen&station=food`, title: 'Keuken eten', desc: 'Scan om als eten-keuken te verbinden (computer of tablet)' },
     ], currentSession.logo_url);
   }
 
@@ -331,8 +337,8 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
         await printReceiptThermal(o, currentSession.vakje_value, currentSession.logo_url);
         push(`Bon #${o.num} afgedrukt`, 'success');
         return;
-      } catch (err: any) {
-        push(`Printen mislukt: ${err?.message || 'onbekend'}`, 'error');
+      } catch (err: unknown) {
+        push(`Printen mislukt: ${errorMessage(err, 'onbekend')}`, 'error');
       }
     }
     // Fallback: toon de mooie bon in een browser-venster en druk af.
@@ -370,8 +376,8 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
     try {
       await connectUSBPrinter();
       push('USB-printer verbonden', 'success');
-    } catch (e: any) {
-      push(`Verbinden mislukt: ${e?.message || 'onbekend'}`, 'error');
+    } catch (e: unknown) {
+      push(`Verbinden mislukt: ${errorMessage(e, 'onbekend')}`, 'error');
     }
   }
 
@@ -379,8 +385,8 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
     try {
       await connectDymoPrinter();
       push('Dymo-labelprinter verbonden', 'success');
-    } catch (e: any) {
-      push(`Verbinden mislukt: ${e?.message || 'onbekend'}`, 'error');
+    } catch (e: unknown) {
+      push(`Verbinden mislukt: ${errorMessage(e, 'onbekend')}`, 'error');
     }
   }
 
@@ -388,8 +394,8 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
     try {
       await connectSerialPrinter();
       push('Seriële printer verbonden', 'success');
-    } catch (e: any) {
-      push(`Verbinden mislukt: ${e?.message || 'onbekend'}`, 'error');
+    } catch (e: unknown) {
+      push(`Verbinden mislukt: ${errorMessage(e, 'onbekend')}`, 'error');
     }
   }
 
@@ -400,7 +406,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
     } catch { /* ignore */ }
   }
 
-  const tabs: { id: Tab; label: string; icon: any }[] = [
+  const tabs: { id: Tab; label: string; icon: typeof ListOrdered }[] = [
     { id: 'orders', label: 'Bestellingen', icon: ListOrdered },
     { id: 'products', label: 'Producten', icon: UtensilsCrossed },
     { id: 'boxen', label: 'Boxen', icon: Package },
@@ -410,7 +416,6 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
   ];
 
   const pendingLabel = 'Verzonden';
-  const doneLabel = 'Keuken klaar';
 
   return (
     <div className="min-h-full flex flex-col">
@@ -420,7 +425,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
             <h1 className="text-sm font-bold text-ink truncate">{currentSession.event_name}</h1>
             <p className="text-ink text-xs">Sessie <span className="font-mono tracking-wider text-ink">{currentSession.code}</span></p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="host-head-actions flex items-center gap-1.5">
             <StatusDot status={connStatus} />
             <ThemeToggle compact />
             <AlertControls screen="host" sessionId={currentSession.id} role="host" onMessage={(t) => push(t, 'info')} />
@@ -459,14 +464,6 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
               </div>
               {sortedOrders.pending.length === 0 && <p className="text-ink text-xs">Geen open bestellingen.</p>}
             </section>
-            {sortedOrders.done.length > 0 && (
-              <section>
-                <h2 className="section-title mb-2 text-hider-dark">{doneLabel} — {sortedOrders.done.length}</h2>
-                <div className="grid md:grid-cols-2 gap-2 items-start">
-                  {sortedOrders.done.slice(0, 20).map((g) => renderGroup(g, { interactive: true }))}
-                </div>
-              </section>
-            )}
             {sortedOrders.completed.length > 0 && (
               <section>
                 <h2 className="section-title mb-2">Afgerond — {sortedOrders.completed.length}</h2>
@@ -502,8 +499,50 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
               </div>
             </div>
 
-            {/* Products table — clean, compact, no overlapping */}
-            <div className="card overflow-x-auto">
+            {/* Op een gsm: één kaart per product. Op grotere schermen: de tabel hieronder. */}
+            <div className="flex flex-col gap-2 md:hidden">
+              {products.map((p, idx) => {
+                const avail = p.availability || (p.available ? 'available' : 'unavailable');
+                return (
+                  <div key={p.id} className="card p-3 flex flex-col gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {p.photo_url ? (
+                        <img src={p.photo_url} alt="" className="w-8 h-8 rounded object-cover flex-none" onError={(e) => (e.currentTarget.style.display = 'none')} />
+                      ) : (
+                        <span className="text-xl flex-none">{p.emoji}</span>
+                      )}
+                      <span className="font-semibold text-sm text-ink truncate flex-1 min-w-0">{p.name}</span>
+                      <span className="text-seeker-dark font-bold text-sm flex-none">{fmtEUR(Number(p.price))}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {avail === 'available' && <span className="badge bg-emerald-500/15 text-seeker-dark">Beschikbaar</span>}
+                      {avail === 'unavailable' && <span className="badge bg-amber-500/15 text-flag-dark">Niet beschikbaar</span>}
+                      {avail === 'hidden' && <span className="badge bg-wash text-ink">Verborgen</span>}
+                      <span className="badge bg-wash text-ink">{p.station === 'food' ? '🍟 Eten' : '🥤 Drank'}{p.station === 'food' && p.prep_seconds ? ` · ${fmtCountdown(p.prep_seconds)}` : ''}</span>
+                      <span className="badge bg-wash text-ink">{p.category}</span>
+                      <span className="badge bg-wash text-ink">{p.vakjes_override != null ? `${p.vakjes_override} vakjes (vast)` : 'Vakjes auto'}</span>
+                      {p.cost_price != null && <span className="badge bg-wash text-ink">Inkoop {fmtEUR(Number(p.cost_price))} (+{fmtEUR(Number(p.price) - Number(p.cost_price))})</span>}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => handleReorder(idx, -1)} disabled={idx === 0} className="btn-ghost min-h-[40px] min-w-[44px] disabled:opacity-20" aria-label="Omhoog"><ArrowUp size={14} /></button>
+                      <button onClick={() => handleReorder(idx, 1)} disabled={idx === products.length - 1} className="btn-ghost min-h-[40px] min-w-[44px] disabled:opacity-20" aria-label="Omlaag"><ArrowDown size={14} /></button>
+                      <span className="flex-1" />
+                      <button onClick={() => setProductModal({ open: true, product: p })} className="btn-ghost px-3 py-2 text-xs">Wijzig</button>
+                      <button
+                        onClick={async () => { if (confirm(`"${p.name}" verwijderen?`)) { await deleteProduct(p.id); refresh(); } }}
+                        className="btn-danger px-3 py-2 text-xs"
+                      >
+                        Verwijder
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {products.length === 0 && <p className="text-ink text-sm p-4 text-center card">Nog geen producten. Voeg er een paar toe.</p>}
+            </div>
+
+            {/* Products table — clean, compact, no overlapping (grotere schermen) */}
+            <div className="card overflow-x-auto hidden md:block">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-wash">
@@ -664,7 +703,7 @@ export function HostDashboard({ session, onLeave, connStatus }: Props) {
       {/* Modals */}
       {editOrder && <EditOrderModal order={editOrder} products={products} vakjeValue={currentSession.vakje_value} onClose={() => setEditOrder(null)} onSave={handleEditSave} />}
       {cancelOrder && <CancelModal order={cancelOrder} onClose={() => setCancelOrder(null)} onConfirm={(reason) => handleCancel(cancelOrder, reason)} />}
-      {detailsOrder && <DetailsModal order={detailsOrder} vakjeValue={currentSession.vakje_value} onClose={() => setDetailsOrder(null)} />}
+      {detailsOrder && <DetailsModal order={detailsOrder} onClose={() => setDetailsOrder(null)} />}
       {printOrder && (
         <Modal open onClose={() => setPrintOrder(null)} title="Bonnetje">
           <Receipt order={printOrder} vakjeValue={currentSession.vakje_value} logoUrl={currentSession.logo_url} />
@@ -762,12 +801,12 @@ async function importProducts(
         price: Math.max(0, Number(it.price) || 0),
         emoji: it.emoji || '🛎️',
         category: it.category || 'Overige',
-        availability: (it.availability as any) || 'available',
+        availability: (it.availability || 'available') as ProductAvailability,
         cost_price: it.cost_price ?? it.cost ?? null,
-        station: ['food', 'eten'].includes(String(it.station ?? '').toLowerCase()) ? 'food' : 'drink',
+        station: (['food', 'eten'].includes(String(it.station ?? '').toLowerCase()) ? 'food' : 'drink') as Station,
         prep_seconds: it.prep_seconds ?? (it.prep_minutes != null ? Math.round(Number(it.prep_minutes) * 60) : null),
         sort_order: startOrder + i,
-      } as any);
+      });
       imported++;
     }
     push(`${imported} product(en) geïmporteerd`, 'success');
@@ -844,12 +883,12 @@ function KeukenTab({ workers, sessionId, onRefresh, push }: {
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
         {workers.map((w) => {
-          const any = worksIn(w, 'drink') || worksIn(w, 'food');
+          const working = worksIn(w, 'drink') || worksIn(w, 'food');
           return (
-            <div key={w.id} className={`card p-3 border transition ${any ? 'border-emerald-500/40' : 'border-wash'}`}>
+            <div key={w.id} className={`card p-3 border transition ${working ? 'border-emerald-500/40' : 'border-wash'}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${any ? 'bg-emerald-500/15 text-seeker-dark' : 'bg-wash text-ink'}`}>
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${working ? 'bg-emerald-500/15 text-seeker-dark' : 'bg-wash text-ink'}`}>
                     <Users size={16} />
                   </div>
                   <span className="font-semibold text-ink text-sm truncate">{w.name}</span>
@@ -881,7 +920,7 @@ function KeukenTab({ workers, sessionId, onRefresh, push }: {
 }
 
 function BoxenTab({ boxes, products, sessionId, onRefresh, push }: {
-  boxes: (Box & { box_items: any[] })[];
+  boxes: BoxWithItems[];
   products: Product[];
   sessionId: string;
   onRefresh: () => void;
@@ -914,7 +953,7 @@ function BoxenTab({ boxes, products, sessionId, onRefresh, push }: {
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
         {boxes.map((box) => {
-          const itemsTotal = (box.box_items || []).reduce((s: number, bi: any) => {
+          const itemsTotal = (box.box_items || []).reduce((s: number, bi) => {
             const prod = products.find((p) => p.id === bi.product_id);
             return s + (prod ? Number(prod.price) * bi.quantity : 0);
           }, 0);
@@ -941,7 +980,7 @@ function BoxenTab({ boxes, products, sessionId, onRefresh, push }: {
                 )}
               </div>
               <div className="flex flex-col gap-1">
-                {(box.box_items || []).map((bi: any, i: number) => (
+                {(box.box_items || []).map((bi, i) => (
                   <div key={i} className="flex items-center gap-2 text-xs text-ink">
                     <span className="bg-wash rounded px-1.5 py-0.5 font-mono font-bold">{bi.quantity}×</span>
                     <span>{bi.product?.emoji}</span>
@@ -1001,8 +1040,8 @@ function BoxModal({ products, sessionId, onClose, onSaved, push }: {
       await createBox(sessionId, name.trim(), items, discountNum);
       push('Box aangemaakt', 'success');
       onSaved();
-    } catch (e: any) {
-      push('Aanmaken mislukt: ' + (e?.message || 'onbekend'), 'error');
+    } catch (e: unknown) {
+      push('Aanmaken mislukt: ' + errorMessage(e, 'onbekend'), 'error');
     } finally { setBusy(false); }
   }
 

@@ -1,5 +1,13 @@
 import type { OrderStatus, SoundType, Order, OrderItem, Product, Station } from './types';
 
+/** Leesbare fouttekst uit een onbekende throw (Error, string of iets anders). */
+export function errorMessage(error: unknown, fallback = 'onbekende fout'): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string' && error) return error;
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === 'string' && message ? message : fallback;
+}
+
 export function fmtEUR(n: number): string {
   return new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(n);
 }
@@ -52,37 +60,33 @@ export function uid(): string {
 export function statusLabel(status: OrderStatus): string {
   switch (status) {
     case 'pending': return 'Verzonden';
-    case 'done': return 'Klaar';
     case 'completed': return 'Afgerond';
     case 'cancelled': return 'Geannuleerd';
   }
 }
 
-// Volgende status: de keuken zet klaar -> afgerond. De ober kan altijd doorzetten
-// (noodoplossing als de keuken het vergeet), bij 'pending' = keuken overslaan.
+// Volgende status: de keuken rondt af (pending -> completed). De ober kan altijd
+// doorzetten (noodoplossing als de keuken het vergeet), bij 'pending' = keuken overslaan.
 export function nextStatus(status: OrderStatus): OrderStatus | null {
   if (status === 'pending') return 'completed';
-  if (status === 'done') return 'completed';
   return null;
 }
 
 // Vorige status (één stap terug)
 export function prevStatus(status: OrderStatus): OrderStatus | null {
   if (status === 'completed') return 'pending';
-  if (status === 'done') return 'pending';
   return null;
 }
 
 // Label van de knop om door te zetten
 export function advanceLabel(status: OrderStatus): string {
   if (status === 'pending') return 'Keuken overslaan';
-  if (status === 'done') return 'Afgehaald';
   return '';
 }
 
 // Label van de terugzet-knop
 export function revertLabel(status: OrderStatus): string {
-  if (status === 'done' || status === 'completed') return 'Terug naar Verzonden';
+  if (status === 'completed') return 'Terug naar Verzonden';
   return '';
 }
 
@@ -94,7 +98,7 @@ let _audioCtx: AudioContext | null = null;
 function getCtx(): AudioContext | null {
   if (_audioCtx) return _audioCtx;
   try {
-    _audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    _audioCtx = new (window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)();
   } catch { /* ignore */ }
   return _audioCtx;
 }
@@ -512,14 +516,13 @@ export function groupOrders(orders: Order[]): OrderGroup[] {
   });
 }
 
-export type GroupBucket = 'open' | 'done' | 'completed' | 'cancelled';
+export type GroupBucket = 'open' | 'completed' | 'cancelled';
 
-/** In welke sectie hoort de hele bestelling: open zolang één deel nog bezig is. */
+/** In welke sectie hoort de hele bestelling: open zolang één deel nog pending is. */
 export function groupBucket(g: OrderGroup): GroupBucket {
   const live = g.rows.filter((r) => r.status !== 'cancelled');
   if (live.length === 0) return 'cancelled';
   if (live.some((r) => r.status === 'pending')) return 'open';
-  if (live.some((r) => r.status === 'done')) return 'done';
   return 'completed';
 }
 

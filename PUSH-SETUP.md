@@ -10,7 +10,7 @@ npx web-push generate-vapid-keys
 Je krijgt een **Public Key** en een **Private Key**. De private key blijft geheim.
 
 ## 2. Public key in de app
-Zet in je `.env` (en in de omgevingsvariabelen van je hosting, bv. Netlify/Vercel):
+Zet in `../../.env.local` (of in de omgevingsvariabelen van je hosting, bv. Netlify/Vercel):
 ```
 VITE_VAPID_PUBLIC_KEY=<public key>
 ```

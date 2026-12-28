@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { Session, Product, TableConfig, Order, OrderItem, OrderStatus, SoundType, ProductAvailability, KitchenSession, KitchenWorker, Box, BoxItem } from './types';
+import type { Session, Product, TableConfig, Order, OrderItem, OrderStatus, KitchenSession, KitchenWorker, Box, BoxItem } from './types';
 import { addPending, isNetworkError, loadPending, removePending } from './offline';
 import { uid, vakjesFor, splitItems, expandBoxItems } from './utils';
 
@@ -68,7 +68,7 @@ export async function fetchProducts(sessionId: string): Promise<Product[]> {
 }
 
 export async function upsertProduct(p: Partial<Product> & { session_id: string }): Promise<Product> {
-  const payload: any = { ...p };
+  const payload: Record<string, unknown> = { ...p };
   if (p.availability) {
     payload.available = p.availability === 'available';
   }
@@ -133,6 +133,9 @@ export async function deleteTable(id: string): Promise<void> {
 
 // ---- Orders ----
 
+/** Oude bestellingen kunnen nog de status 'done' hebben (vorige workflow); die telt als afgerond. */
+const normalizeOrder = (row: Order): Order => ((row.status as string) === 'done' ? { ...row, status: 'completed' } : row);
+
 export async function fetchOrders(sessionId: string): Promise<Order[]> {
   const { data, error } = await supabase
     .from('klj_orders')
@@ -140,7 +143,7 @@ export async function fetchOrders(sessionId: string): Promise<Order[]> {
     .eq('session_id', sessionId)
     .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data || []) as Order[];
+  return ((data || []) as Order[]).map(normalizeOrder);
 }
 
 /**
@@ -303,7 +306,8 @@ export async function fetchOrderWithSiblings(orderId: string): Promise<Order[]> 
   const { data: order } = await supabase.from('klj_orders').select('*').eq('id', orderId).maybeSingle();
   if (!order) return [];
   const { data } = await supabase.from('klj_orders').select('*').eq('group_id', (order as Order).group_id ?? orderId);
-  return ((data && data.length ? data : [order]) as Order[]);
+  const rows = ((data && data.length ? data : [order]) as Order[]);
+  return rows.map(normalizeOrder);
 }
 
 /** Start, stop of rond een timer (eten-keuken) af op één bestelregel. */
@@ -327,16 +331,16 @@ export async function updateOrderStatus(
   sessionId?: string,
 ): Promise<void> {
   const now = new Date().toISOString();
-  const patch: any = { status, updated_at: now };
+  const patch: Record<string, unknown> = { status, updated_at: now };
   if (reason) patch.cancel_reason = reason;
-  // completed_at bevriest zodra de keuken klaar zet OF de ober de keuken overslaat (direct naar afgerond)
-  if (status === 'done' || status === 'completed') {
-    if (!patch.completed_at) patch.completed_at = now;
+  if (status === 'completed') {
+    // De keuken (of de ober die de keuken overslaat) rondt de bestelling af.
+    patch.completed_at = now;
+    patch.picked_up_at = now;
+  } else {
+    patch.completed_at = null;
+    patch.picked_up_at = null;
   }
-  if (status === 'pending' || status === 'cancelled') patch.completed_at = null;
-  // picked_up_at set when waiter marks completed
-  if (status === 'completed') patch.picked_up_at = now;
-  if (status !== 'completed') patch.picked_up_at = null;
   // Claim vrijgeven zodra bestelling afgerond of geannuleerd is (geen spookclaims)
   if (status === 'completed' || status === 'cancelled') {
     patch.kitchen_claimed_by = null;
@@ -468,19 +472,25 @@ export async function claimOrder(
 ): Promise<{ ok: boolean; claimedBy?: string }> {
   const now = new Date().toISOString();
 
-  // 1) Controleren of de bestelling nog bestaat, nog 'pending' is, en niet door een andere actieve medewerker geclaimd is
-  const { data: existing } = await supabase
+  // 1) Controleren of de bestelling nog bestaat, nog 'pending' is, en wie ze geclaimd heeft
+  const { data: existing, error: existingError } = await supabase
     .from('klj_orders')
     .select('status, kitchen_claimed_by, kitchen_claimed_session_id')
     .eq('id', orderId)
     .maybeSingle();
+  if (existingError) throw existingError;
   if (!existing || existing.status !== 'pending') return { ok: false };
 
-  if (!force && existing.kitchen_claimed_session_id && existing.kitchen_claimed_session_id !== workerSessionId) {
+  // Een claim van iemand anders (niet deze medewerker) kan enkel overgenomen worden als
+  // die medewerker niet meer actief is, of met force (na bevestiging).
+  const otherSession = existing.kitchen_claimed_session_id && existing.kitchen_claimed_session_id !== workerSessionId
+    ? String(existing.kitchen_claimed_session_id)
+    : null;
+  if (otherSession && !force) {
     const { data: ks } = await supabase
       .from('klj_kitchen_sessions')
       .select('last_heartbeat_at, name')
-      .eq('worker_session_id', existing.kitchen_claimed_session_id)
+      .eq('worker_session_id', otherSession)
       .maybeSingle();
     if (ks) {
       const age = Date.now() - new Date(ks.last_heartbeat_at).getTime();
@@ -490,13 +500,21 @@ export async function claimOrder(
     }
   }
 
-  // 2) Claim zetten — alleen als de bestelling nog pending is (voorkomt "spookclaims" op afgeronde bestellingen)
-  const { data: claimed, error } = await supabase
+  // 2) Atomair claimen: enkel als de bestelling nog pending is én (zonder force) nog vrij is,
+  //    van deze medewerker is, of een verlopen claim van de hierboven gecontroleerde medewerker is.
+  //    Zo kan een gelijktijdige claim van een collega nooit stil overschreven worden.
+  const allowedClaims = [
+    'kitchen_claimed_session_id.is.null',
+    `kitchen_claimed_session_id.eq.${workerSessionId}`,
+    ...(otherSession ? [`kitchen_claimed_session_id.eq.${otherSession}`] : []),
+  ].join(',');
+  let query = supabase
     .from('klj_orders')
     .update({ kitchen_claimed_by: name, kitchen_claimed_session_id: workerSessionId, kitchen_claimed_at: now, updated_at: now })
     .eq('id', orderId)
-    .eq('status', 'pending')
-    .select('id');
+    .eq('status', 'pending');
+  if (!force) query = query.or(allowedClaims);
+  const { data: claimed, error } = await query.select('id');
   if (error) throw error;
   if (!claimed || claimed.length === 0) return { ok: false };
 
@@ -567,7 +585,7 @@ export async function fetchPrintQueue(sessionId: string): Promise<{ id: string; 
     .eq('session_id', sessionId)
     .order('created_at', { ascending: true });
   if (error) throw error;
-  return (data || []) as any;
+  return (data || []) as { id: string; order_id: string; order_num: number; requested_by: string }[];
 }
 
 export async function deletePrintJob(id: string): Promise<void> {
@@ -633,8 +651,8 @@ export async function fetchBoxes(sessionId: string): Promise<(Box & { box_items:
     .eq('session_id', sessionId)
     .order('sort_order', { ascending: true });
   if (error) throw error;
-  const mapped = (data || []).map((b: any) => ({ ...b, box_items: b.klj_box_items || [] }));
-  return mapped as any;
+  const raw = (data || []) as (Box & { klj_box_items?: (BoxItem & { product?: Product })[] })[];
+  return raw.map((b) => ({ ...b, box_items: (b.klj_box_items || []) as (BoxItem & { product: Product })[] }));
 }
 
 export async function createBox(sessionId: string, name: string, productIds: { product_id: string; quantity: number }[], discount: number = 0): Promise<Box> {
@@ -666,7 +684,7 @@ export async function fetchKitchenWorkers(sessionId: string): Promise<KitchenWor
     .eq('session_id', sessionId)
     .order('name', { ascending: true });
   if (error) return [];
-  return (data || []) as any;
+  return (data || []) as KitchenWorker[];
 }
 
 export async function addKitchenWorker(sessionId: string, name: string): Promise<void> {

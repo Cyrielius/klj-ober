@@ -101,7 +101,7 @@ export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], clo
     setCart((c) => {
       const ex = c[id];
       if (!ex) return c;
-      if (ex.qty <= 1) { const { [id]: _, ...rest } = c; return rest; }
+      if (ex.qty <= 1) { const rest = { ...c }; delete rest[id]; return rest; }
       return { ...c, [id]: { ...ex, qty: ex.qty - 1 } };
     });
   }
@@ -144,7 +144,7 @@ export function NewOrder({ products, vakjeValue, waiter, boxes, orders = [], clo
       setNote((current) => current === submittedNote ? '' : current);
       setTable((current) => current === submittedTable ? '' : current);
       if (submitAttemptRef.current?.id === attempt.id) submitAttemptRef.current = null;
-    } catch (e: any) { setErr(e.message || 'Verzenden mislukt.'); }
+    } catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Verzenden mislukt.'); }
     finally { setBusy(false); }
   }
 

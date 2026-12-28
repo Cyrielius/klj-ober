@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { LogOut, Clock, TriangleAlert as AlertTriangle, CircleCheck as CheckCircle2, Bell, Flame, TrendingUp, Package, RotateCcw, User, Inbox, Wine, Printer, Wifi, WifiOff, Timer, Plus, Minus } from 'lucide-react';
+import { LogOut, Clock, CircleCheck as CheckCircle2, Bell, Flame, RotateCcw, User, Inbox, Wine, Printer, Timer, Plus, Minus } from 'lucide-react';
 import type { Session, Order, KitchenSession, KitchenWorker, Product, OrderItem, Station } from '../lib/types';
 import { fetchOrders, updateOrderStatus, fetchKitchenSessions, fetchKitchenWorkers, upsertKitchenSession, heartbeatKitchenSession, claimOrder, releaseClaim, removeKitchenSession, cleanupStaleClaims, requestPrint, fetchProducts, createOrder, assignOrderItems, updateGroupStatus, setItemTimer } from '../lib/db';
-import { fmtTime, waitMinutesFrozen, statusLabel, prevStatus, playNotificationSound, computeAssignments, stationLabel, fmtCountdown, timerRemaining, worksIn } from '../lib/utils';
+import { fmtTime, waitMinutesFrozen, statusLabel, prevStatus, computeAssignments, stationLabel, fmtCountdown, timerRemaining, worksIn } from '../lib/utils';
+import { supabase } from '../lib/supabase';
 import { Countdown, useNow } from '../components/Countdown';
 import { useToast } from '../components/Toast';
 import { useRealtime } from '../lib/useRealtime';
@@ -89,7 +90,8 @@ export function KitchenScreen({ session: initialSession, workerName, workerSessi
     }, 250);
   }, [refresh]);
 
-  useEffect(() => { refresh(); /* eslint-disable-next-line */ }, [session.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { refresh(); }, [session.id]);
   useEffect(() => () => { if (refreshTimerRef.current != null) window.clearTimeout(refreshTimerRef.current); }, []);
 
   useEffect(() => {
@@ -103,14 +105,19 @@ export function KitchenScreen({ session: initialSession, workerName, workerSessi
     upsertKitchenSession(session.id, workerSessionId, workerName).catch(() => {});
     const hb = window.setInterval(() => heartbeatKitchenSession(workerSessionId).catch(() => {}), 5000);
     const cleanup = window.setInterval(() => cleanupStaleClaims().catch(() => {}), 8000);
+    // Het echte sessietoken van deze gebruiker (nodig voor de RLS-policies), niet de anon key.
+    let accessToken = '';
+    void supabase.auth.getSession().then(({ data }) => { accessToken = data.session?.access_token ?? ''; }).catch(() => {});
     const onUnload = () => {
+      // Bij sluiten meteen onze heartbeat oud maken, zodat collega's onze claim snel mogen overnemen.
+      if (!accessToken) return;
       try {
         void fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/klj_kitchen_sessions?worker_session_id=eq.${workerSessionId}`, {
           method: 'PATCH',
           keepalive: true,
           headers: {
             apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+            Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ last_heartbeat_at: new Date(Date.now() - 60000).toISOString() }),
@@ -567,8 +574,6 @@ export function KitchenScreen({ session: initialSession, workerName, workerSessi
           {openOrder ? (
             <KitchenDetailPanel
               order={openOrder}
-              vakjeValue={session.vakje_value}
-              workerName={workerName}
               workerSessionId={workerSessionId}
               workers={workingWorkers}
               station={station}
@@ -707,10 +712,8 @@ function ItemTimerControl({ item, onChange }: {
 
 // ---- Detail panel (right 80%) ----
 
-function KitchenDetailPanel({ order, vakjeValue, workerName, workerSessionId, workers, station, onTimerChange, readyCooldown, onClose, onReady, onReprint, onRevert, onManualAssign, onItemAssign }: {
+function KitchenDetailPanel({ order, workerSessionId, workers, station, onTimerChange, readyCooldown, onClose, onReady, onReprint, onRevert, onManualAssign, onItemAssign }: {
   order: Order;
-  vakjeValue: number;
-  workerName: string;
   workerSessionId: string;
   workers: KitchenWorker[];
   station: Station;
@@ -747,7 +750,7 @@ function KitchenDetailPanel({ order, vakjeValue, workerName, workerSessionId, wo
             <span className="badge bg-sky-500/15 text-hider-dark text-xs"><User size={12} /> Bezig: jij</span>
           )}
           <button onClick={onReprint} className="btn-ghost p-1.5" title="Bon printen"><Printer size={16} /></button>
-          {onRevert && (order.status === 'done' || order.status === 'completed') && (
+          {onRevert && order.status === 'completed' && (
             <button onClick={onRevert} className="btn-ghost p-1.5" title="Terug"><RotateCcw size={16} /></button>
           )}
         </div>

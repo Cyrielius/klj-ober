@@ -2,7 +2,7 @@ import { useLiveSession } from '../lib/useLiveSession';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { LogOut, Plus, Search, History, ChartBar as BarChart3, ArrowLeft, MoveVertical as MoreVertical, TriangleAlert as AlertTriangle, User, Flame, Clock } from 'lucide-react';
 import type { Session, Product, Order, OrderItem, Box } from '../lib/types';
-import { fetchProducts, fetchOrders, createOrder, updateOrderStatus, updateOrder, requestPrint, fetchBoxes } from '../lib/db';
+import { fetchProducts, fetchOrders, createOrder, updateOrderStatus, updateOrder, fetchBoxes } from '../lib/db';
 import { OrderCard, type TimerThresholds } from '../components/OrderCard';
 import { Stats } from '../components/Stats';
 import { EditOrderModal, CancelModal, DetailsModal } from '../components/OrderModals';
@@ -56,9 +56,10 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
       const [ps, os] = await Promise.all([fetchProducts(session.id), fetchOrders(session.id)]);
       setProducts(ps); setOrders(os);
       fetchBoxes(session.id).then(setBoxes).catch(() => {});
-    } catch {}
+    } catch { /* niets opgeslagen of niet bereikbaar */ }
   }
-  useEffect(() => { refresh(); /* eslint-disable-next-line */ }, [session.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { refresh(); }, [session.id]);
 
   useRealtime(session.id, refresh, () => {}, undefined);
 
@@ -87,7 +88,7 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
     [orders, onlyMine, waiterName]);
   const completedGroups = useMemo(() =>
     groupOrders(orders)
-      .filter((g) => { const bk = groupBucket(g); return (bk === 'completed' || bk === 'done') && (!onlyMine || g.waiter === waiterName); })
+      .filter((g) => groupBucket(g) === 'completed' && (!onlyMine || g.waiter === waiterName))
       .sort((a, b) => {
         const t = (g: OrderGroup) => g.rows.reduce((m, r) => { const x = r.picked_up_at || r.updated_at; return x > m ? x : m; }, '');
         return t(b).localeCompare(t(a));
@@ -136,7 +137,7 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
         o.waiter === waiterName &&
         !ownActionIdsRef.current.has(o.id) &&
         prev.get(o.id) === 'pending' &&
-        (o.status === 'completed' || o.status === 'done'),
+        o.status === 'completed',
       );
       if (ready.length > 0) {
         const r = ready[0];
@@ -447,7 +448,7 @@ export function WaiterDashboard({ session: initialSession, waiterName, onLeave, 
 
       {editOrder && <EditOrderModal order={editOrder} products={products} vakjeValue={session.vakje_value} onClose={() => setEditOrder(null)} onSave={handleEditSave} onCancel={(o) => { setEditOrder(null); setCancelOrder(o); }} />}
       {cancelOrder && <CancelModal order={cancelOrder} onClose={() => setCancelOrder(null)} onConfirm={(reason) => handleCancel(cancelOrder, reason)} />}
-      {detailsOrder && <DetailsModal order={detailsOrder} vakjeValue={session.vakje_value} onClose={() => setDetailsOrder(null)} />}
+      {detailsOrder && <DetailsModal order={detailsOrder} onClose={() => setDetailsOrder(null)} />}
 
       {/* Bestelbevestiging (heropendbaar vanuit open bestellingen) — live data */}
       {confirmOrder && (() => {

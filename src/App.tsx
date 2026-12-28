@@ -27,6 +27,12 @@ const LS_WAITER_NAME = 'klj_waiter_name';
 const LS_WAITER_SESSION = 'klj_active_waiter';
 const LS_KITCHEN_SESSION = 'klj_active_kitchen';
 
+/**
+ * Op een gsm is er enkel de ober-flow. Het keukenscherm (drank/eten) is voor
+ * computer of tablet: daar is het scherm breed genoeg voor lijst + detail.
+ */
+const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches;
+
 function App() {
   const [role, setRole] = useState<Role>('start');
   const [host, setHost] = useState<HostState | null>(null);
@@ -66,9 +72,10 @@ function App() {
       const c = new URLSearchParams(window.location.search).get('code');
       if (c && role === 'start' && !host && !waiter) {
         const roleParam = new URLSearchParams(window.location.search).get('role');
-        setRole(roleParam === 'kitchen' ? 'kitchen' : 'waiter');
+        // Een keuken-QR op een gsm opent de ober-aanmelding met dezelfde sessiecode.
+        setRole(roleParam === 'kitchen' && !isPhone() ? 'kitchen' : 'waiter');
       }
-    } catch {}
+    } catch { /* niets opgeslagen of niet bereikbaar */ }
     // eslint-disable-next-line
   }, []);
 
@@ -109,6 +116,12 @@ function App() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); clearInterval(t); };
   }, []);
 
+  // Veiligheidsnet: geraakt dit toestel (bv. door een kleine schermbreedte) toch in de
+  // keukenrol, dan gaat het naar de ober-aanmelding. De keuken is enkel voor computer/tablet.
+  useEffect(() => {
+    if (role === 'kitchen' && isPhone()) setRole('waiter');
+  }, [role]);
+
   // Auto-resume: silently restore host, waiter, or kitchen sessions on boot/refresh.
   // Als er een ?code= QR-parameter in de URL staat voor een andere sessie of rol, gaat die vóór.
   useEffect(() => {
@@ -131,7 +144,7 @@ function App() {
             return;
           }
         }
-      } catch {}
+      } catch { /* niets opgeslagen of niet bereikbaar */ }
       try {
         const rawWaiter = localStorage.getItem(LS_WAITER_SESSION);
         if (rawWaiter) {
@@ -146,9 +159,10 @@ function App() {
             }
           }
         }
-      } catch {}
+      } catch { /* niets opgeslagen of niet bereikbaar */ }
       try {
-        const rawKitchen = localStorage.getItem(LS_KITCHEN_SESSION);
+        // Op een gsm bestaat het keukenscherm niet: een oud keuken-sessieniveau wordt daar niet hervat.
+        const rawKitchen = isPhone() ? null : localStorage.getItem(LS_KITCHEN_SESSION);
         if (rawKitchen) {
           const parsed = JSON.parse(rawKitchen) as { code: string; name: string; workerSessionId: string; station?: Station };
           const sameQr = !qrCode || (parsed.code === qrCode && qrRole === 'kitchen' && (!qrStation || qrStation === (parsed.station ?? 'drink')));
@@ -169,7 +183,7 @@ function App() {
             }
           }
         }
-      } catch {}
+      } catch { /* niets opgeslagen of niet bereikbaar */ }
     })();
     return () => { cancelled = true; };
   }, []);

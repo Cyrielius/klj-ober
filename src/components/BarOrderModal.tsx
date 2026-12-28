@@ -41,7 +41,7 @@ export function BarOrderModal({ products, vakjeValue, workerName, onClose, onSub
     setCart((c) => {
       const ex = c[id];
       if (!ex) return c;
-      if (ex.qty <= 1) { const { [id]: _, ...rest } = c; return rest; }
+      if (ex.qty <= 1) { const rest = { ...c }; delete rest[id]; return rest; }
       return { ...c, [id]: { ...ex, qty: ex.qty - 1 } };
     });
   }
@@ -70,7 +70,7 @@ export function BarOrderModal({ products, vakjeValue, workerName, onClose, onSub
       await onSubmit(submittedItems, submittedNote || undefined, attempt.id);
       if (submitAttemptRef.current?.id === attempt.id) submitAttemptRef.current = null;
       setJustSent(true);
-    } catch (e: any) { setErr(e.message || 'Verzenden mislukt.'); }
+    } catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Verzenden mislukt.'); }
     finally { setBusy(false); }
   }
 

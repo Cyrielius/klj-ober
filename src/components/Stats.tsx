@@ -5,7 +5,7 @@ import { Download, FileText, FileSpreadsheet, Printer } from 'lucide-react';
 
 // Alles wat gekocht is telt mee (drank en eten), ook als de keuken het nog niet klaar gezet heeft. Geannuleerd telt niet.
 const SOLD = (o: Order) => o.status !== 'cancelled';
-const FINISHED = (o: Order) => o.status === 'done' || o.status === 'completed';
+const FINISHED = (o: Order) => o.status === 'completed';
 
 export function Stats({ orders, products = [] }: { orders: Order[]; products?: Product[] }) {
   const graphScrollRef = useRef<HTMLDivElement>(null);
@@ -30,7 +30,6 @@ export function Stats({ orders, products = [] }: { orders: Order[]; products?: P
     const groups = groupOrders(orders);
     const buckets = groups.map(groupBucket);
     const open = buckets.filter((x) => x === 'open').length;
-    const done = buckets.filter((x) => x === 'done').length;
     const completed = buckets.filter((x) => x === 'completed').length;
     const cancelled = buckets.filter((x) => x === 'cancelled').length;
     const active = groups.length - cancelled;
@@ -57,22 +56,25 @@ export function Stats({ orders, products = [] }: { orders: Order[]; products?: P
       });
     const avgWait = waitTimes.length ? waitTimes.reduce((a, b) => a + b, 0) / waitTimes.length : 0;
 
-    // Per product: aantal, omzet, inkoop
+    // Per product (op id, zodat gelijknamige producten niet samenvallen): aantal, omzet, inkoop
     const productCount: Record<string, number> = {};
     const productRevenue: Record<string, number> = {};
     const productCost: Record<string, number> = {};
     const productStation: Record<string, string> = {};
+    const productName: Record<string, string> = {};
     revenueOrders.forEach((o) => o.items.forEach((it) => {
       if (it.info_only) return;
-      productStation[it.name] = it.station ?? o.station ?? 'drink';
-      productCount[it.name] = (productCount[it.name] || 0) + it.qty;
-      productRevenue[it.name] = (productRevenue[it.name] || 0) + Number(it.price) * it.qty;
-      productCost[it.name] = (productCost[it.name] || 0) + itemUnitCost(it, costMap) * it.qty;
+      const key = it.product_id || it.name;
+      productName[key] = it.name;
+      productStation[key] = it.station ?? o.station ?? 'drink';
+      productCount[key] = (productCount[key] || 0) + it.qty;
+      productRevenue[key] = (productRevenue[key] || 0) + Number(it.price) * it.qty;
+      productCost[key] = (productCost[key] || 0) + itemUnitCost(it, costMap) * it.qty;
     }));
     const allProducts = Object.entries(productCount).sort((a, b) => b[1] - a[1]);
-    const topProducts = allProducts.slice(0, 5);
+    const topProducts: [string, number][] = allProducts.slice(0, 5).map(([key, count]) => [productName[key] ?? key, count]);
     const profitByProduct = allProducts
-      .map(([name]) => [name, (productRevenue[name] || 0) - (productCost[name] || 0)] as [string, number])
+      .map(([key]) => [productName[key] ?? key, (productRevenue[key] || 0) - (productCost[key] || 0)] as [string, number])
       .sort((a, b) => b[1] - a[1]);
 
     const tableCount: Record<string, number> = {};
@@ -99,20 +101,19 @@ export function Stats({ orders, products = [] }: { orders: Order[]; products?: P
 
     return {
       totalActive: active,
-      open, done, completed, cancelled,
+      open, completed, cancelled,
       revenue, cost, profit, margin, costKnown, byStation,
       vakjes, avg, avgWait,
       topProducts, topTables, topWaiters,
       hourlyRows: fiveMinRows,
       maxHour: Math.max(1, ...fiveMinRows.map((r) => r[1].rev)),
-      allProducts, productRevenue, productCost, productStation, profitByProduct,
+      allProducts, productName, productRevenue, productCost, productStation, profitByProduct,
       maxProfit: Math.max(1, ...profitByProduct.map((r) => Math.abs(r[1]))),
     };
-  }, [orders, costMap, bucketMs]);
+  }, [orders, costMap, bucketMs, products]);
 
   const cards = [
     { label: 'Open', value: s.open, color: 'text-seeker-dark' },
-    { label: 'Klaar', value: s.done, color: 'text-hider-dark' },
     { label: 'Afgerond', value: s.completed, color: 'text-ink' },
     { label: 'Geannuleerd', value: s.cancelled, color: 'text-danger-dark' },
     { label: 'Omzet', value: fmtEUR(s.revenue), color: 'text-seeker-dark' },
@@ -262,14 +263,15 @@ export function Stats({ orders, products = [] }: { orders: Order[]; products?: P
         <p className="section-title mb-2">Verkocht per product — aantal, omzet{s.costKnown ? ', inkoop en winst' : ''}</p>
         {s.allProducts.length === 0 && <p className="text-ink text-xs">Nog geen data</p>}
         <div className="flex flex-col gap-0.5">
-          {s.allProducts.map(([k, v], i) => {
-            const rev = s.productRevenue[k] || 0;
-            const cst = s.productCost[k] || 0;
+          {s.allProducts.map(([key, v], i) => {
+            const rev = s.productRevenue[key] || 0;
+            const cst = s.productCost[key] || 0;
+            const name = s.productName[key] ?? key;
             return (
-              <div key={k} className="flex items-center justify-between text-sm py-1 border-b border-wash last:border-0 gap-2">
+              <div key={key} className="flex items-center justify-between text-sm py-1 border-b border-wash last:border-0 gap-2">
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="text-ink w-6 text-xs">{i + 1}.</span>
-                  <span className="text-ink truncate">{s.productStation[k] === 'food' ? '🍟 ' : '🥤 '}{k}</span>
+                  <span className="text-ink truncate">{s.productStation[key] === 'food' ? '🍟 ' : '🥤 '}{name}</span>
                 </span>
                 <span className="text-ink text-xs text-right whitespace-nowrap">
                   <b className="text-ink">{v}</b>× · {fmtEUR(rev)}

@@ -163,5 +163,13 @@ button:disabled { cursor: not-allowed; }
 /* Tabbalk: duidelijke scheiding tussen de werkposten. */
 .host-tabs > button + button { border-left: 1px solid var(--wash); }
 
+/* Op een gsm: host-tabs wikkelen zodat "Statistieken" en "Instellingen" zichtbaar blijven,
+   en de knoppen in de host-kopbalk krijgen grotere tikdoelen. */
+@media (max-width: 640px) {
+  .host-tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 0; }
+  .host-head-actions > button,
+  .host-head-actions > div > button { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
 /* Kaart- en knoptekst blijft leesbaar in beide thema's. */
 .text-ink, .text-seeker-dark, .text-hider-dark, .text-flag-dark, .text-danger-dark, .text-violet-dark { text-shadow: none; }

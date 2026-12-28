@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Clock, ChevronDown, AlertTriangle, RotateCcw } from 'lucide-react';
-import type { Order, OrderStatus } from '../lib/types';
+import type { Order } from '../lib/types';
 import { Countdown } from './Countdown';
 import { fmtEUR, fmtTime, waitMinutesFrozen, statusLabel, advanceLabel, revertLabel, nextStatus, prevStatus } from '../lib/utils';
 
@@ -26,17 +26,15 @@ interface Props {
   showRevert?: boolean;
 }
 
-export function OrderCard({ order, expanded, onToggle, onAdvance, onRevert, onEdit, onCancel, onPrint, onDetails, compact, timers, showRevert }: Props) {
+export function OrderCard({ order, expanded, onToggle, onAdvance, onRevert, onEdit, onCancel, onPrint, onDetails, timers, showRevert }: Props) {
   const t = timers ?? { yellow: 5, orange: 8, red: 10, critical: 15 };
   const [confirmAction, setConfirmAction] = useState<'advance' | 'cancel' | 'revert' | null>(null);
-  const frozen = (order.status === 'done' || order.status === 'completed') && (order.completed_at || order.picked_up_at);
+  const frozen = order.status === 'completed' && (order.completed_at || order.picked_up_at);
   const min = waitMinutesFrozen(order);
 
   const statusBadge =
     order.status === 'pending'
       ? <span className="badge bg-emerald-500/15 text-seeker-dark">{statusLabel('pending')}</span>
-      : order.status === 'done'
-      ? <span className="badge bg-sky-500/15 text-hider-dark">{statusLabel('done')}</span>
       : order.status === 'completed'
       ? <span className="badge bg-wash text-ink">{statusLabel('completed')}</span>
       : <span className="badge bg-red-500/15 text-danger-dark">{statusLabel('cancelled')}</span>;
@@ -168,7 +166,7 @@ export function OrderCard({ order, expanded, onToggle, onAdvance, onRevert, onEd
                   <RotateCcw size={12} /> {revertLabel(order.status)}
                 </button>
               )}
-              {onCancel && (order.status === 'pending' || order.status === 'done') && (
+              {onCancel && order.status === 'pending' && (
                 <button onClick={() => setConfirmAction('cancel')} className="btn-warn px-2.5 py-1.5 text-xs">Annuleren</button>
               )}
             </div>
