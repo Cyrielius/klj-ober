@@ -10,11 +10,11 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={toggleTheme}
-      className={`btn-ghost theme-toggle ${compact ? 'theme-toggle-compact' : 'px-2.5 py-1.5 text-xs'}`}
+      className={`btn-ghost theme-toggle ${compact ? 'theme-toggle-compact' : 'px-3 py-2 text-sm'}`}
       aria-label={label}
       title={label}
     >
-      <Icon size={compact ? 17 : 15} aria-hidden="true" />
+      <Icon size={compact ? 16 : 15} aria-hidden="true" />
       {!compact && <span>{theme === 'light' ? 'Donker' : 'Licht'}</span>}
     </button>
   );

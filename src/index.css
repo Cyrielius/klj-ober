@@ -93,8 +93,10 @@ button:disabled { cursor: not-allowed; }
 }
 
 /* Device-local theme controls. */
-.theme-toggle { min-height: 44px; flex: none; }
-.theme-toggle-compact { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.theme-toggle { flex: none; }
+/* Compacte themaknop: dezelfde maat als de andere icoonknoppen in een kopbalk (p-1.5).
+   Op gsm/tablet (pointer: coarse of smal scherm) maken de tikdoel-regels er 40-44px van. */
+.theme-toggle-compact { padding: 6px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .theme-picker button[aria-pressed='true'] { cursor: default; }
 
 /* Startscherm en aanmeldschermen: wit vierkantjesraster zoals KLJ Quiz. */
